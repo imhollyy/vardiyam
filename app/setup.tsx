@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,7 +10,9 @@ import { saveShiftSchedule } from '@/src/data/shiftCycleRepository';
 import { upsertSalaryEntry } from '@/src/data/salaryHistoryRepository';
 import type { SalaryType, HourlyLeavePolicy } from '@/src/domain/payroll/types';
 import { PAYDAY_LAST, HOURLY_LEAVE_POLICY } from '@/src/domain/payroll/types';
-import { buildSetupPayload, parseSetupStartDate } from '@/src/features/setup/buildSetupPayload';
+import { buildSetupPayload } from '@/src/features/setup/buildSetupPayload';
+import { APP_TIMEZONE } from '@/src/config/app';
+import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import {
   ScheduleEditor,
   defaultScheduleEditorDrafts,
@@ -86,7 +88,7 @@ const STEP_META: Record<StepId, {
   schedule:     { icon: 'time-outline',             title: 'Calisma duzenin',              subtitle: 'Vardiya duzeni ve saatlerini belirle.' },
   currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?' },
   hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kurali',           subtitle: 'Saatlik izin aldiginda ne yapilsın?',              skippable: true, skipLabel: 'Maasimdan kesilsin' },
-  startDate:    { icon: 'briefcase-outline',        title: 'Ise ne zaman basladın?',        subtitle: 'GG.AA.YYYY formatında gir (örn: 15.03.2023)',       skippable: true, skipLabel: 'Atla' },
+  startDate:    { icon: 'briefcase-outline',        title: 'İşe ne zaman başladın?',        subtitle: 'Yıllık izin, kıdem ve bu ayki maaşın için kullanılır.',  skippable: true, skipLabel: 'Atla' },
   summary:      { icon: 'checkmark-circle-outline', title: 'Hazir!',                       subtitle: 'Bilgilerin dogru mu? Son bir goz at.' },
 };
 
@@ -98,7 +100,7 @@ export default function SetupScreen() {
   const [salary, setSalary] = useState<SalaryDraft>(INITIAL_SALARY);
   const [schedule, setSchedule] = useState<ScheduleEditorValue>(INITIAL_SCHEDULE);
   const [hourlyLeavePolicy, setHourlyLeavePolicy] = useState<HourlyLeavePolicy>(HOURLY_LEAVE_POLICY.BASE_PAY);
-  const [startDateText, setStartDateText] = useState('');
+  const [startDate, setStartDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,7 +142,7 @@ export default function SetupScreen() {
       const pad = (n: number) => String(n).padStart(2, '0');
       const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       const templateIds = schedule.templateDrafts.map(() => randomUUID());
-      const resolvedStartDate = parseSetupStartDate(startDateText);
+      const resolvedStartDate = startDate || null;
       const payload = buildSetupPayload(
         {
           salaryText: salary.salaryText,
@@ -152,7 +154,7 @@ export default function SetupScreen() {
           shiftPattern: schedule.shiftPattern,
           templateDrafts: schedule.templateDrafts,
           currentShiftIndex: schedule.currentShiftIndex,
-          startDate: startDateText,
+          startDate: startDate,
         },
         templateIds,
         randomUUID(),
@@ -184,7 +186,7 @@ export default function SetupScreen() {
     } finally {
       setSaving(false);
     }
-  }, [database, salary, schedule, router, hourlyLeavePolicy, startDateText]);
+  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate]);
 
   const handleNext = useCallback(() => {
     if (isLast) { void handleFinish(); }
@@ -210,7 +212,7 @@ export default function SetupScreen() {
         setHourlyLeavePolicy(HOURLY_LEAVE_POLICY.BASE_PAY);
         break;
       case 'startDate':
-        setStartDateText('');
+        setStartDate('');
         break;
       default: break;
     }
@@ -387,27 +389,14 @@ export default function SetupScreen() {
 
         {currentStep === 'startDate' && (
           <Card>
-            <TextInput
-              style={[styles.dateInput, {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                color: theme.ink,
-                fontFamily: fonts.regular,
-              }]}
-              value={startDateText}
-              onChangeText={setStartDateText}
-              placeholder="GG.AA.YYYY"
-              placeholderTextColor={theme.muted}
-              keyboardType="numeric"
-              maxLength={10}
-              autoFocus
-              accessibilityLabel="Ise baslama tarihi"
+            <DateTimePickerField
+              mode="date"
+              label="İşe başlama tarihi"
+              value={startDate}
+              timezone={APP_TIMEZONE}
+              onChange={setStartDate}
+              maximumDate={new Date()}
             />
-            {startDateText.length > 0 && parseSetupStartDate(startDateText) === null && (
-              <Text style={{ color: theme.danger, fontSize: layout.type.caption, marginTop: 6 }}>
-                Gecersiz tarih. Ornek: 15.03.2023
-              </Text>
-            )}
           </Card>
         )}
 
@@ -545,5 +534,4 @@ const styles = StyleSheet.create({
   buttons: { paddingHorizontal: layout.screen.horizontal, paddingTop: 12, paddingBottom: layout.screen.bottom },
   error: { marginTop: 4, textAlign: 'center', fontSize: layout.type.caption },
   hint: { fontSize: layout.type.caption, textAlign: 'center', lineHeight: 18 },
-  dateInput: { borderWidth: StyleSheet.hairlineWidth, borderRadius: layout.radius.control, padding: 14, fontSize: 18, minHeight: 56 },
 });
