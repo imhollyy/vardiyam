@@ -281,6 +281,16 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE settings ADD COLUMN holiday_overtime_rate_bp  INTEGER NOT NULL DEFAULT 20000;
     `,
   },
+  {
+    version: 109,
+    sql: `
+      ALTER TABLE settings ADD COLUMN weekday_extra_bp INTEGER NOT NULL DEFAULT 5000;
+      ALTER TABLE settings ADD COLUMN rest_day_extra_bp INTEGER NOT NULL DEFAULT 10000;
+      ALTER TABLE settings ADD COLUMN holiday_extra_bp INTEGER NOT NULL DEFAULT 10000;
+      UPDATE settings SET weekday_extra_bp = MAX(0, weekday_overtime_rate_bp - 10000);
+      UPDATE settings SET holiday_extra_bp = 10000;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;
