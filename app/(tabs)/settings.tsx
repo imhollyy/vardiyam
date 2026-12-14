@@ -461,16 +461,16 @@ export default function SettingsScreen() {
             <GroupCard theme={theme}>
               <SettingsRow
                 theme={theme}
-                label="Hafta içi fazla mesai"
-                value={`%${((appSettings.weekdayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)} zam`}
+                label="Hafta içi mesai oranı"
+                value={`%${((appSettings.weekdayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)}`}
                 onPress={() => setOpenSheet('overtime')}
                 first
               />
               <RowSeparator theme={theme} />
               <SettingsRow
                 theme={theme}
-                label="Tatil/özel gün çalışma"
-                value={`%${((appSettings.holidayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)} zam`}
+                label="Tatil/özel gün mesai oranı"
+                value={`%${((appSettings.holidayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)}`}
                 onPress={() => setOpenSheet('overtime')}
                 last
               />
@@ -655,8 +655,8 @@ export default function SettingsScreen() {
             Hafta içi fazla mesai zammı
           </Text>
           {([
-            { bp: 15000, label: '%50 zam (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 20000, label: '%100 zam (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
+            { bp: 15000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 20000, label: '%100 (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
           ] as const).map((opt) => {
             const selected = appSettings.weekdayOvertimeRateBp === opt.bp;
             return (
@@ -690,8 +690,8 @@ export default function SettingsScreen() {
             Tatil / özel gün çalışma zammı
           </Text>
           {([
-            { bp: 20000, label: '%100 zam (2×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 25000, label: '%150 zam (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+            { bp: 20000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 25000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
           ] as const).map((opt) => {
             const selected = appSettings.holidayOvertimeRateBp === opt.bp;
             return (
