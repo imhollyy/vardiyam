@@ -24,6 +24,10 @@ export type Settings = {
   startDate: string | null;
   setupCompleted: boolean;
   hourlyLeavePolicy: HourlyLeavePolicy;
+  /** Hafta içi fazla mesai çarpanı (bp). Varsayılan: 15000 = 1.5x = %50 zam. */
+  weekdayOvertimeRateBp: number;
+  /** Resmî tatil/özel gün çalışma çarpanı (bp). Varsayılan: 20000 = 2.0x = %100 zam. */
+  holidayOvertimeRateBp: number;
 };
 
 export type DayEntry = {

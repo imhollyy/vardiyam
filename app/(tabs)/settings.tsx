@@ -180,7 +180,7 @@ const SHIFT_PATTERN_LABEL: Record<string, string> = {
   TWO_SHIFT: '2 vardiya', THREE_SHIFT: '3 vardiya',
 };
 
-type SheetName = 'salary' | 'hourlyLeave' | 'schedule' | 'raise' | null;
+type SheetName = 'salary' | 'hourlyLeave' | 'overtime' | 'schedule' | 'raise' | null;
 
 export default function SettingsScreen() {
   const database = useAppDatabase();
@@ -454,6 +454,30 @@ export default function SettingsScreen() {
           </>
         )}
 
+        {/* Mesai oranları */}
+        {appSettings && (
+          <>
+            <GroupLabel title="Mesai Oranları" theme={theme} />
+            <GroupCard theme={theme}>
+              <SettingsRow
+                theme={theme}
+                label="Hafta içi fazla mesai"
+                value={`%${((appSettings.weekdayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)} zam`}
+                onPress={() => setOpenSheet('overtime')}
+                first
+              />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
+                label="Tatil/özel gün çalışma"
+                value={`%${((appSettings.holidayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)} zam`}
+                onPress={() => setOpenSheet('overtime')}
+                last
+              />
+            </GroupCard>
+          </>
+        )}
+
         {/* Vardiya */}
         <GroupLabel title="Vardiya Düzeni" theme={theme} />
         {loading ? (
@@ -618,6 +642,86 @@ export default function SettingsScreen() {
               </Pressable>
             );
           })}
+        </BottomSheet>
+      )}
+
+      {/* Overtime rates BottomSheet */}
+      {appSettings && (
+        <BottomSheet visible={openSheet === 'overtime'} onClose={() => setOpenSheet(null)}>
+          <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.section, color: theme.ink, marginBottom: 12 }}>
+            Mesai Oranları
+          </Text>
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8 }}>
+            Hafta içi fazla mesai zammı
+          </Text>
+          {([
+            { bp: 15000, label: '%50 zam (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 20000, label: '%100 zam (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
+          ] as const).map((opt) => {
+            const selected = appSettings.weekdayOvertimeRateBp === opt.bp;
+            return (
+              <Pressable
+                key={`wd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { weekdayOvertimeRateBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
+            Tatil / özel gün çalışma zammı
+          </Text>
+          {([
+            { bp: 20000, label: '%100 zam (2×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 25000, label: '%150 zam (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+          ] as const).map((opt) => {
+            const selected = appSettings.holidayOvertimeRateBp === opt.bp;
+            return (
+              <Pressable
+                key={`hd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { holidayOvertimeRateBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <ActionButton label="Tamam" onPress={() => setOpenSheet(null)} style={{ marginTop: 8 }} />
         </BottomSheet>
       )}
 

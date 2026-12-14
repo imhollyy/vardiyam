@@ -14,6 +14,8 @@ type SettingsRow = {
   start_date: string | null;
   setup_completed: number;
   hourly_leave_policy: string | null;
+  weekday_overtime_rate_bp: number | null;
+  holiday_overtime_rate_bp: number | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -31,6 +33,8 @@ function rowToSettings(row: SettingsRow): Settings {
     startDate: row.start_date,
     setupCompleted: row.setup_completed === 1,
     hourlyLeavePolicy,
+    weekdayOvertimeRateBp: row.weekday_overtime_rate_bp ?? 15000,
+    holidayOvertimeRateBp: row.holiday_overtime_rate_bp ?? 20000,
   };
 }
 
@@ -54,6 +58,8 @@ export async function updateSettings(database: SQLiteDatabase, patch: Partial<Se
   if (patch.startDate !== undefined) { sets.push('start_date = ?'); values.push(patch.startDate); }
   if (patch.setupCompleted !== undefined) { sets.push('setup_completed = ?'); values.push(patch.setupCompleted ? 1 : 0); }
   if (patch.hourlyLeavePolicy !== undefined) { sets.push('hourly_leave_policy = ?'); values.push(patch.hourlyLeavePolicy); }
+  if (patch.weekdayOvertimeRateBp !== undefined) { sets.push('weekday_overtime_rate_bp = ?'); values.push(patch.weekdayOvertimeRateBp); }
+  if (patch.holidayOvertimeRateBp !== undefined) { sets.push('holiday_overtime_rate_bp = ?'); values.push(patch.holidayOvertimeRateBp); }
 
   if (sets.length === 0) return;
   await database.runAsync(`UPDATE settings SET ${sets.join(', ')} WHERE id = 1;`, values as (string | number | null)[]);

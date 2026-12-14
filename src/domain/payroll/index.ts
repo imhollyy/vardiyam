@@ -295,14 +295,22 @@ function applyBp(amount: number, rateBp: number): number {
   return Math.round(amount * rateBp / 10000);
 }
 
-export function calculateOvertime(totalOvertimeMinutes: number, monthlySalaryMinor: number): number {
+export function calculateOvertime(
+  totalOvertimeMinutes: number,
+  monthlySalaryMinor: number,
+  rateBp: number = OVERTIME_MULTIPLIER_BP,
+): number {
   const hourlyRate = Math.round(monthlySalaryMinor / HOURLY_RATE_DIVISOR);
   const hours = totalOvertimeMinutes / 60;
-  return applyBp(Math.round(hourlyRate * hours), OVERTIME_MULTIPLIER_BP);
+  return applyBp(Math.round(hourlyRate * hours), rateBp);
 }
 
-export function calculateHolidayBonus(holidayWorkedDays: number, dailySalaryMinor: number): number {
-  return applyBp(dailySalaryMinor * holidayWorkedDays, HOLIDAY_MULTIPLIER_BP);
+export function calculateHolidayBonus(
+  holidayWorkedDays: number,
+  dailySalaryMinor: number,
+  rateBp: number = HOLIDAY_MULTIPLIER_BP,
+): number {
+  return applyBp(dailySalaryMinor * holidayWorkedDays, rateBp);
 }
 
 function isLeaveDeducted(leaveType: LeaveType, deductOverride: boolean | null): boolean {
@@ -513,10 +521,10 @@ export function generateMonthlyStatement(
   const hourlyRate = Math.round(effectiveSalaryMinor / HOURLY_RATE_DIVISOR);
   const hourlyLeaveDeductionMinor = Math.round(hourlyRate * hourlyLeaveResult.baseDeductionMinutes / 60);
 
-  const overtimeMinor = calculateOvertime(totalOvertimeMinutes, effectiveSalaryMinor);
+  const overtimeMinor = calculateOvertime(totalOvertimeMinutes, effectiveSalaryMinor, settings.weekdayOvertimeRateBp);
 
   const holidayWorkedDays = days.filter((d) => d.isHoliday && d.status === 'WORKED').length;
-  const holidayBonusMinor = calculateHolidayBonus(holidayWorkedDays, dailySalaryMinor);
+  const holidayBonusMinor = calculateHolidayBonus(holidayWorkedDays, dailySalaryMinor, settings.holidayOvertimeRateBp);
 
   const baseDeductionMinor = calculateDeductions(days, dayEntries, effectiveSalaryMinor);
   const deductionMinor = baseDeductionMinor + hourlyLeaveDeductionMinor;

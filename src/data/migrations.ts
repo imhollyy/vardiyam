@@ -274,6 +274,13 @@ export const migrations: readonly Migration[] = [
       WHERE salary_minor > 0;
     `,
   },
+  {
+    version: 108,
+    sql: `
+      ALTER TABLE settings ADD COLUMN weekday_overtime_rate_bp INTEGER NOT NULL DEFAULT 15000;
+      ALTER TABLE settings ADD COLUMN holiday_overtime_rate_bp  INTEGER NOT NULL DEFAULT 20000;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;
