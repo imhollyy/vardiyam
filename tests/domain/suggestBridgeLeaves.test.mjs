@@ -47,10 +47,9 @@ test('2027 Kurban Bayramı: MON_SAT — 3 gün izin (Per–Cmt) → 15–23 May�
   assert.equal(s.totalDays, 9);
 });
 
-test('2027 Ramazan: 1 gün izin (12 Mart) → 6–14 Mart 9 gün', () => {
-  // 2027-03-08 = Mon (arife ½), 09–11 = Ramazan (Tue–Thu)
-  // 12 Mar = Fri (working gap, 1 day), 13–14 Mar = Sat–Sun
-  // 6–7 Mar = Sat–Sun
+test('2027 Ramazan: 8 Mart arife ½ gün → 6–11 Mart 6 gün (0.5 izin)', () => {
+  // 2027-03-08 = Mon (arife ½, hafta içi → boşlukta). 06–07 = Sat–Sun (sol blok).
+  // 09–11 = Ramazan (Tue–Thu, sağ blok). 0.5 izin günü.
   const suggestions = suggestBridgeLeaves({
     year: 2027,
     holidays: OFFICIAL_HOLIDAYS,
@@ -59,10 +58,52 @@ test('2027 Ramazan: 1 gün izin (12 Mart) → 6–14 Mart 9 gün', () => {
     remainingAnnualLeaveDays: 14,
   });
 
-  const s = findSuggestion(suggestions, '2027-03-06', '2027-03-14');
-  assert.ok(s, 'Ramazan köprü önerisi bulunamadı (6–14 Mart)');
+  const s = findSuggestion(suggestions, '2027-03-06', '2027-03-11');
+  assert.ok(s, '8 Mart arife köprüsü bulunamadı (6–11 Mart)');
+  assert.deepEqual(s.bridgeDays, ['2027-03-08'], '8 Mart (arife ½) izin günü olmalı');
+  assert.equal(s.leaveDaysCount, 0.5, '0.5 izin günü');
+  assert.equal(s.totalDays, 6, '6 gün');
+  assert.ok(!s.insufficientLeave);
+});
+
+test('2027 Ramazan: 1 gün izin (12 Mart) → 9–14 Mart 6 gün', () => {
+  // 2027-03-08 = Mon (arife ½, NOT free for MON_FRI → kendi bloğunu oluşturur)
+  // 09–11 = Ramazan (Tue–Thu). 12 Mar = Fri (working gap). 13–14 = Sat–Sun.
+  // Sol blok: 09–11 Ramazan. 12 Mart tek köprü günü. 13–14 sağ blok.
+  const suggestions = suggestBridgeLeaves({
+    year: 2027,
+    holidays: OFFICIAL_HOLIDAYS,
+    workSchedule: 'MON_FRI',
+    today: '2027-01-01',
+    remainingAnnualLeaveDays: 14,
+  });
+
+  const s = findSuggestion(suggestions, '2027-03-09', '2027-03-14');
+  assert.ok(s, 'Ramazan köprü önerisi bulunamadı (9–14 Mart)');
   assert.deepEqual(s.bridgeDays, ['2027-03-12'], '12 Mart izin günü olmalı');
   assert.equal(s.leaveDaysCount, 1, '1 izin günü');
+  assert.equal(s.totalDays, 6, '6 gün');
+  assert.ok(!s.insufficientLeave);
+});
+
+test('2027 Ekim: 3.5 gün izin (25–28 Ekim) → 23–31 Ekim 9 gün', () => {
+  // 2027-10-28 = Thu (arife ½), 10-29 = Cumhuriyet Bayramı (Fri)
+  // Gap: 25 Mon + 26 Tue + 27 Wed + 28 Thu(½) = 3.5 efektif gün ≤ 3.5 (eşik)
+  // Sol: 23 Sat + 24 Sun. Sağ: 29 Fri + 30 Sat + 31 Sun.
+  // Toplam: 23–31 = 9 gün.
+  assert.equal(new Date(2027, 9, 29).getDay(), 5); // Cuma
+  const suggestions = suggestBridgeLeaves({
+    year: 2027,
+    holidays: OFFICIAL_HOLIDAYS,
+    workSchedule: 'MON_FRI',
+    today: '2027-01-01',
+    remainingAnnualLeaveDays: 14,
+  });
+
+  const s = findSuggestion(suggestions, '2027-10-23', '2027-10-31');
+  assert.ok(s, '2027 Ekim köprü önerisi bulunamadı (23–31 Ekim)');
+  assert.deepEqual(s.bridgeDays, ['2027-10-25', '2027-10-26', '2027-10-27', '2027-10-28']);
+  assert.equal(s.leaveDaysCount, 3.5, '3.5 izin günü');
   assert.equal(s.totalDays, 9, '9 gün');
   assert.ok(!s.insufficientLeave);
 });

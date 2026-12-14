@@ -63,6 +63,9 @@ const BASE_SETTINGS = {
   startDate: '2026-01-01',
   besEnabled: false,
   besRateBp: 0,
+  weekdayExtraBp: 5000,
+  restDayExtraBp: 10000,
+  holidayExtraBp: 10000,
 };
 
 // 7-day repeating cycle, same SHIFT every day
