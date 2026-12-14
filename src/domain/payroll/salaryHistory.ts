@@ -30,11 +30,14 @@ export function salaryOn(date: string, history: SalaryHistoryEntry[]): number {
  *
  * history must be sorted ASC by effectiveFrom.
  * periodStart and periodEnd are inclusive date strings 'YYYY-MM-DD'.
+ * employedFrom: if set and falls within the period, days before it contribute
+ *   0 weight; the denominator stays as the full period length.
  */
 export function proRatedSalary(
   periodStart: string,
   periodEnd: string,
   history: SalaryHistoryEntry[],
+  employedFrom?: string | null,
 ): number {
   if (history.length === 0) return 0;
 
@@ -43,14 +46,22 @@ export function proRatedSalary(
   const totalDays = Math.round((end - start) / MS_PER_DAY) + 1;
   if (totalDays <= 0) return salaryOn(periodStart, history);
 
-  // Build slice boundaries: collect all salary change dates within the period
+  // Effective employment start within this period (null if at/before period start)
+  const effectiveEmployedFrom =
+    employedFrom && employedFrom > periodStart && employedFrom <= periodEnd
+      ? employedFrom
+      : null;
+
+  // Build slice boundaries: salary changes + optional employment start
   const boundaries: string[] = [periodStart];
+  if (effectiveEmployedFrom) boundaries.push(effectiveEmployedFrom);
   for (const entry of history) {
     if (entry.effectiveFrom > periodStart && entry.effectiveFrom <= periodEnd) {
       boundaries.push(entry.effectiveFrom);
     }
   }
   boundaries.push(addDay(periodEnd)); // exclusive end
+  boundaries.sort();
 
   let weightedSum = 0;
   for (let i = 0; i < boundaries.length - 1; i++) {
@@ -58,6 +69,8 @@ export function proRatedSalary(
     const sliceEnd = boundaries[i + 1]!;
     const sliceDays = Math.round((dateToMs(sliceEnd) - dateToMs(sliceStart)) / MS_PER_DAY);
     if (sliceDays <= 0) continue;
+    // Days before employment: 0 weight, denominator unchanged
+    if (effectiveEmployedFrom && sliceStart < effectiveEmployedFrom) continue;
     const salary = salaryOn(sliceStart, history);
     weightedSum += salary * sliceDays;
   }

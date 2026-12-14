@@ -72,6 +72,60 @@ test('proRatedSalary: raise after period end uses old salary entirely', () => {
   assert.equal(proRatedSalary('2024-03-01', '2024-03-31', history), 20000);
 });
 
+// ── proRatedSalary with employedFrom ──────────────────────────────────────────
+
+test('proRatedSalary: employedFrom mid-month proration (startDate 16, 30-day month)', () => {
+  // 15 days at 30000, denominator 30 → 15000
+  const history = [makeEntry('2026-01-01', 30000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, '2026-11-16'),
+    15000,
+  );
+});
+
+test('proRatedSalary: employedFrom before period start → full salary unchanged', () => {
+  const history = [makeEntry('2026-01-01', 30000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, '2026-10-15'),
+    30000,
+  );
+});
+
+test('proRatedSalary: employedFrom same as periodStart → full salary unchanged', () => {
+  const history = [makeEntry('2026-01-01', 30000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, '2026-11-01'),
+    30000,
+  );
+});
+
+test('proRatedSalary: employedFrom mid-month with raise after startDate', () => {
+  // startDate=Nov 16, raise on Nov 20 (34000)
+  // days 1-15: 0 weight; days 16-19: 4 days at 30000; days 20-30: 11 days at 34000
+  // (30000*4 + 34000*11) / 30 = (120000 + 374000) / 30 = 494000/30 ≈ 16467
+  const history = [makeEntry('2026-01-01', 30000), makeEntry('2026-11-20', 34000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, '2026-11-16'),
+    Math.round((30000 * 4 + 34000 * 11) / 30),
+  );
+});
+
+test('proRatedSalary: employedFrom last day of period → 1/30', () => {
+  const history = [makeEntry('2026-01-01', 30000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, '2026-11-30'),
+    Math.round(30000 / 30),
+  );
+});
+
+test('proRatedSalary: employedFrom null → behaves like no employedFrom', () => {
+  const history = [makeEntry('2026-01-01', 30000)];
+  assert.equal(
+    proRatedSalary('2026-11-01', '2026-11-30', history, null),
+    30000,
+  );
+});
+
 // ── getSalarySlices ───────────────────────────────────────────────────────────
 
 test('getSalarySlices: single salary returns one slice', () => {

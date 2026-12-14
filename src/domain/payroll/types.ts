@@ -89,6 +89,8 @@ export type MonthlyStatement = {
   hourlyLeaveOffsetMinutes: number;
   hourlyLeaveDeductionMinor: number;
   salarySlices?: { from: string; to: string; salaryMinor: number }[];
+  /** Set when employment started within this period, e.g. "16 Kasım'da başladın · 15/30 gün" */
+  startDateNote?: string;
 };
 
 export type AnnualLeaveResult = {

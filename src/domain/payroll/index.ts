@@ -464,7 +464,7 @@ export function generateMonthlyStatement(
 
   // Use salary history for pro-rated salary when available; fall back to settings.salaryMinor
   const effectiveSalaryMinor = salaryHistory.length > 0
-    ? proRatedSalary(start, end, salaryHistory)
+    ? proRatedSalary(start, end, salaryHistory, settings.startDate)
     : settings.salaryMinor;
 
   const dailySalaryMinor = Math.round(effectiveSalaryMinor / 30);
@@ -543,6 +543,23 @@ export function generateMonthlyStatement(
     ? getSalarySlices(start, end, salaryHistory)
     : undefined;
 
+  // Note shown in earnings screen when employment started within this period
+  let startDateNote: string | undefined;
+  if (settings.startDate && settings.startDate > start && settings.startDate <= end) {
+    const MS_DAY = 86400000;
+    const startMs = new Date(...(start.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const endMs = new Date(...(end.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const empMs = new Date(...(settings.startDate.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const totalD = Math.round((endMs - startMs) / MS_DAY) + 1;
+    const empDays = Math.round((endMs - empMs) / MS_DAY) + 1;
+    const [, empMonth, empDay] = settings.startDate.split('-').map(Number) as [number, number, number];
+    const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    const MONTH_SUFFIX = ["'ta", "'ta", "'ta", "'da", "'ta", "'da", "'da", "'ta", "'de", "'de", "'da", "'ta"];
+    const monthName = MONTHS_TR[empMonth - 1]!;
+    const suffix = MONTH_SUFFIX[empMonth - 1]!;
+    startDateNote = `${empDay} ${monthName}${suffix} başladın · ${empDays}/${totalD} gün`;
+  }
+
   return {
     periodStart: start,
     periodEnd: end,
@@ -567,5 +584,6 @@ export function generateMonthlyStatement(
     hourlyLeaveOffsetMinutes,
     hourlyLeaveDeductionMinor,
     salarySlices,
+    startDateNote,
   };
 }
