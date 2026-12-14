@@ -40,8 +40,12 @@ function isWeekend(date: string, workSchedule: WorkSchedule): boolean {
   return false;
 }
 
-function isFreeDay(date: string, workSchedule: WorkSchedule, holidaySet: Set<string>): boolean {
-  return isWeekend(date, workSchedule) || holidaySet.has(date);
+function isFreeDay(date: string, workSchedule: WorkSchedule, holidaySet: Set<string>, halfDaySet: Set<string>): boolean {
+  if (isWeekend(date, workSchedule)) return true;
+  // Hafta içi arife: sabah çalışma, öğleden sonra tatil. Köprü hesabında çalışma günü sayılır (0.5 izin).
+  const dow = dayOfWeek(date); // Mon=0 … Fri=4, Sat=5, Sun=6
+  if (halfDaySet.has(date) && dow < 5) return false;
+  return holidaySet.has(date);
 }
 
 function blockHasHoliday(start: string, end: string, holidaySet: Set<string>): boolean {
@@ -82,7 +86,7 @@ export function suggestBridgeLeaves(params: {
 
   let cur = scanStart;
   while (cur <= scanEnd) {
-    if (isFreeDay(cur, workSchedule, holidaySet)) {
+    if (isFreeDay(cur, workSchedule, holidaySet, halfDaySet)) {
       cur = addDays(cur, 1);
       continue;
     }
@@ -90,12 +94,14 @@ export function suggestBridgeLeaves(params: {
     // `cur` is a working day — collect the gap
     const gapDays: string[] = [];
     let gapCur = cur;
-    while (gapCur <= scanEnd && !isFreeDay(gapCur, workSchedule, holidaySet)) {
+    while (gapCur <= scanEnd && !isFreeDay(gapCur, workSchedule, holidaySet, halfDaySet)) {
       gapDays.push(gapCur);
       gapCur = addDays(gapCur, 1);
     }
 
-    if (gapDays.length < 1 || gapDays.length > 3) {
+    // Arife yarım gün = 0.5 izin; efektif boşluk büyüklüğü 3.5'e kadar izin verilir
+    const effectiveGapSize = gapDays.reduce((s, d) => s + (halfDaySet.has(d) ? 0.5 : 1), 0);
+    if (effectiveGapSize < 0.5 || effectiveGapSize > 3.5) {
       cur = gapCur;
       continue;
     }
@@ -105,7 +111,7 @@ export function suggestBridgeLeaves(params: {
     const rightStart = gapCur; // first free day after gap
 
     // There must be a free block on the left
-    if (!isFreeDay(leftEnd, workSchedule, holidaySet)) {
+    if (!isFreeDay(leftEnd, workSchedule, holidaySet, halfDaySet)) {
       cur = gapCur;
       continue;
     }
@@ -114,7 +120,7 @@ export function suggestBridgeLeaves(params: {
     let leftStart = leftEnd;
     for (;;) {
       const prev = addDays(leftStart, -1);
-      if (isFreeDay(prev, workSchedule, holidaySet)) {
+      if (isFreeDay(prev, workSchedule, holidaySet, halfDaySet)) {
         leftStart = prev;
       } else {
         break;
@@ -125,7 +131,7 @@ export function suggestBridgeLeaves(params: {
     let rightEnd = rightStart;
     for (;;) {
       const next = addDays(rightEnd, 1);
-      if (isFreeDay(next, workSchedule, holidaySet)) {
+      if (isFreeDay(next, workSchedule, holidaySet, halfDaySet)) {
         rightEnd = next;
       } else {
         break;
