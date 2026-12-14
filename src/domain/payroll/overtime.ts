@@ -48,7 +48,8 @@ export function calculateScheduledOvertime(
   const result: DayOvertime[] = [];
 
   for (const weekDays of weekMap.values()) {
-    const workedDays = weekDays.filter((d) => d.status === 'WORKED');
+    // Pazar ve tatil günü çalışması haftalık 45 sa limitine dahil edilmez; ayrı ödenir.
+    const workedDays = weekDays.filter((d) => d.status === 'WORKED' && !d.isRestDay && !d.isHoliday);
     const fullLeaveDays = weekDays.filter((d) => d.status === 'LEAVE' && !d.leaveHalfDay);
     const halfLeaveDays = weekDays.filter((d) => d.status === 'LEAVE' && d.leaveHalfDay);
 

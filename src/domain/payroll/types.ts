@@ -24,10 +24,12 @@ export type Settings = {
   startDate: string | null;
   setupCompleted: boolean;
   hourlyLeavePolicy: HourlyLeavePolicy;
-  /** Hafta içi fazla mesai çarpanı (bp). Varsayılan: 15000 = 1.5x = %50 zam. */
-  weekdayOvertimeRateBp: number;
-  /** Resmî tatil/özel gün çalışma çarpanı (bp). Varsayılan: 20000 = 2.0x = %100 zam. */
-  holidayOvertimeRateBp: number;
+  /** Hafta içi fazla mesai ek yüzdesi (bp). 5000 = %50 extra → toplam 1.5×. */
+  weekdayExtraBp: number;
+  /** Pazar / dinlenme günü çalışma ek yüzdesi (bp). 10000 = %100 extra → toplam 2×. */
+  restDayExtraBp: number;
+  /** Resmî tatil çalışma ek yüzdesi (bp). 10000 = %100 extra. */
+  holidayExtraBp: number;
 };
 
 export type DayEntry = {
@@ -64,6 +66,8 @@ export type DerivedDay = {
   lateEarlyMinutes: number;
   isHoliday: boolean;
   isWeekend: boolean;
+  /** true: Pazar günü (tüm takvim); hafta içi oranı yerine dinlenme günü oranı uygulanır. */
+  isRestDay: boolean;
   shiftTemplateId: string | null;
   shiftNominalMinutes: number;
   note: string | null;
@@ -81,6 +85,10 @@ export type MonthlyStatement = {
   overtimeMinutes: number;
   overtimeMinor: number;
   holidayBonusMinor: number;
+  restDayWorkMinutes: number;
+  restDayWorkMinor: number;
+  holidayWorkMinutes: number;
+  holidayWorkMinor: number;
   deductionMinor: number;
   extraIncomeMinor: number;
   besDeductionMinor: number;
