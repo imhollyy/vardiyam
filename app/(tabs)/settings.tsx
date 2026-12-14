@@ -652,7 +652,7 @@ export default function SettingsScreen() {
             Mesai Oranları
           </Text>
           <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8 }}>
-            Hafta içi fazla mesai zammı
+            Hafta içi mesai oranı
           </Text>
           {([
             { bp: 15000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
@@ -687,7 +687,7 @@ export default function SettingsScreen() {
             );
           })}
           <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
-            Tatil / özel gün çalışma zammı
+            Tatil/özel gün mesai oranı
           </Text>
           {([
             { bp: 20000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
