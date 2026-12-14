@@ -195,7 +195,13 @@ export function resolvePlannedTemplates(
       continue;
     }
     try {
-      const planned = getProjectedDay(best, templates, date);
+      const cycleTemplateIds = new Set(
+        best.entries
+          .filter((e): e is { kind: 'SHIFT'; templateId: string } => e.kind === 'SHIFT')
+          .map((e) => e.templateId),
+      );
+      const cycleTemplates = templates.filter((t) => cycleTemplateIds.has(t.id));
+      const planned = getProjectedDay(best, cycleTemplates, date);
       result.set(date, planned.kind === 'SHIFT' ? (planned.templateId ?? null) : null);
     } catch {
       result.set(date, null);
