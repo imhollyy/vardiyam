@@ -462,15 +462,22 @@ export default function SettingsScreen() {
               <SettingsRow
                 theme={theme}
                 label="Hafta içi mesai oranı"
-                value={`%${((appSettings.weekdayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)}`}
+                value={`%${(appSettings.weekdayExtraBp / 100).toFixed(0)}`}
                 onPress={() => setOpenSheet('overtime')}
                 first
               />
               <RowSeparator theme={theme} />
               <SettingsRow
                 theme={theme}
+                label="Pazar günü çalışma oranı"
+                value={`%${(appSettings.restDayExtraBp / 100).toFixed(0)}`}
+                onPress={() => setOpenSheet('overtime')}
+              />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
                 label="Tatil/özel gün mesai oranı"
-                value={`%${((appSettings.holidayOvertimeRateBp / 10000 - 1) * 100).toFixed(0)}`}
+                value={`%${(appSettings.holidayExtraBp / 100).toFixed(0)}`}
                 onPress={() => setOpenSheet('overtime')}
                 last
               />
@@ -655,10 +662,11 @@ export default function SettingsScreen() {
             Hafta içi mesai oranı
           </Text>
           {([
-            { bp: 15000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 20000, label: '%100 (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
+            { bp: 5000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 10000, label: '%100 (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
+            { bp: 2500, label: '%25 (1.25×)', description: 'Özel sözleşme oranı' },
           ] as const).map((opt) => {
-            const selected = appSettings.weekdayOvertimeRateBp === opt.bp;
+            const selected = appSettings.weekdayExtraBp === opt.bp;
             return (
               <Pressable
                 key={`wd-${opt.bp}`}
@@ -666,7 +674,42 @@ export default function SettingsScreen() {
                 accessibilityState={{ selected }}
                 accessibilityLabel={opt.label}
                 onPress={() => {
-                  void updateSettings(database, { weekdayOvertimeRateBp: opt.bp }).then(() =>
+                  void updateSettings(database, { weekdayExtraBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
+            Pazar günü çalışma oranı
+          </Text>
+          {([
+            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu hafta tatili oranı' },
+            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+          ] as const).map((opt) => {
+            const selected = appSettings.restDayExtraBp === opt.bp;
+            return (
+              <Pressable
+                key={`rd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { restDayExtraBp: opt.bp }).then(() =>
                     getSettings(database).then((s) => setAppSettings(s)),
                   );
                 }}
@@ -690,10 +733,10 @@ export default function SettingsScreen() {
             Tatil/özel gün mesai oranı
           </Text>
           {([
-            { bp: 20000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 25000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
           ] as const).map((opt) => {
-            const selected = appSettings.holidayOvertimeRateBp === opt.bp;
+            const selected = appSettings.holidayExtraBp === opt.bp;
             return (
               <Pressable
                 key={`hd-${opt.bp}`}
@@ -701,7 +744,7 @@ export default function SettingsScreen() {
                 accessibilityState={{ selected }}
                 accessibilityLabel={opt.label}
                 onPress={() => {
-                  void updateSettings(database, { holidayOvertimeRateBp: opt.bp }).then(() =>
+                  void updateSettings(database, { holidayExtraBp: opt.bp }).then(() =>
                     getSettings(database).then((s) => setAppSettings(s)),
                   );
                 }}
