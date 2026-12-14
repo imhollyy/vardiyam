@@ -9,7 +9,8 @@ import { getDayEntriesInRange } from '@/src/data/dayEntryRepository';
 import { listShiftCycles, listShiftTemplates } from '@/src/data/shiftCycleRepository';
 import type { ShiftTemplate } from '@/src/domain/shift-cycle/index';
 import { deriveDays, enumerateDays, type DerivedDay } from '@/src/domain/payroll/index';
-import type { LeaveType } from '@/src/domain/payroll/types';
+import type { LeaveType, Settings } from '@/src/domain/payroll/types';
+import { HolidaySheet } from '@/src/components/calendar/HolidaySheet';
 import { buildMonthEventLists } from '@/src/features/reports/buildMonthEventLists';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { fonts, layout, shiftPalette } from '@/src/theme/tokens';
@@ -53,7 +54,7 @@ function fmtMin(minutes: number): string {
   return min > 0 ? `${h} sa ${min} dk` : `${h} sa`;
 }
 
-type SheetKind = 'leave' | 'overtime' | 'lateEarly' | null;
+type SheetKind = 'leave' | 'overtime' | 'lateEarly' | 'holidays' | null;
 
 export default function CalendarScreen() {
   const { theme, mode } = useAppTheme();
@@ -66,6 +67,8 @@ export default function CalendarScreen() {
   const [loading, setLoading] = useState(true);
   const [templates, setTemplates] = useState<ShiftTemplate[]>([]);
   const [sheet, setSheet] = useState<SheetKind>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [holidayYear, setHolidayYear] = useState(() => Number(today.split('-')[0]));
 
   useFocusEffect(
     useCallback(() => {
@@ -87,6 +90,7 @@ export default function CalendarScreen() {
           if (active) {
             setDayMap(new Map(derived.map((d) => [d.localDate, d])));
             setTemplates(tmpl);
+            setSettings(s);
           }
         } finally {
           if (active) setLoading(false);
@@ -146,6 +150,14 @@ export default function CalendarScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <PageHeading eyebrow="TAKVİM" title={`${MONTH_NAMES[month - 1]} ${year}`} />
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Resmî tatiller"
+            onPress={() => setSheet('holidays')}
+            style={{ width: 44, height: 44, borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Ionicons name="flag-outline" size={18} color={theme.ink} />
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Önceki ay"
@@ -292,6 +304,22 @@ export default function CalendarScreen() {
           ))
         )}
       </BottomSheet>
+
+      {/* Holiday BottomSheet */}
+      <HolidaySheet
+        visible={sheet === 'holidays'}
+        onClose={() => setSheet(null)}
+        holidayYear={holidayYear}
+        setHolidayYear={setHolidayYear}
+        today={today}
+        workSchedule={settings?.workSchedule ?? 'MON_FRI'}
+        onBridgeTap={(startDate) => {
+          const parts = startDate.split('-');
+          setSheet(null);
+          setYear(Number(parts[0]));
+          setMonth(Number(parts[1]));
+        }}
+      />
 
       {/* Late/Early BottomSheet */}
       <BottomSheet visible={sheet === 'lateEarly'} onClose={() => setSheet(null)}>

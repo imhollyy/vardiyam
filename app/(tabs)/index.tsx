@@ -8,6 +8,8 @@ import { getSettings, updateSettings } from '@/src/data/settingsRepository';
 import { BottomSheet } from '@/src/components/ui/BottomSheet';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import { getStartDatePromptDismissed, saveStartDatePromptDismissed, getCoachmarkDismissed, saveCoachmarkDismissed } from '@/src/data/appPreferencesRepository';
+import { OFFICIAL_HOLIDAYS } from '@/src/config/holidays';
+import { suggestBridgeLeaves } from '@/src/domain/holiday/suggestBridgeLeaves';
 import { getDayEntriesInRange } from '@/src/data/dayEntryRepository';
 import { listShiftTemplates, listShiftCycles } from '@/src/data/shiftCycleRepository';
 import {
@@ -68,6 +70,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [coachmarkVisible, setCoachmarkVisible] = useState(false);
+  const [bridgeTipDismissed, setBridgeTipDismissed] = useState(false);
   const [startDateSheetVisible, setStartDateSheetVisible] = useState(false);
   const [startDateDraft, setStartDateDraft] = useState(today);
 
@@ -95,6 +98,7 @@ export default function HomeScreen() {
           const planned = resolvePlannedTemplates(allDates, cycles, tmpl, entries);
           const { statement, period } = await loadCurrentPeriodStatement(database, today);
           const coachDismissed = await getCoachmarkDismissed(database, 'coachmark_home_v1');
+          const bridgeTipDismissedDb = await getCoachmarkDismissed(database, 'bridge_tip_v1');
           if (active) {
             setSettings(s);
             setPromptDismissed(dismissed);
@@ -104,6 +108,7 @@ export default function HomeScreen() {
             setPeriodStatement(statement);
             setPeriodInfo(period);
             if (!coachDismissed) setCoachmarkVisible(true);
+            if (bridgeTipDismissedDb) setBridgeTipDismissed(true);
           }
         } finally {
           if (active) setLoading(false);
@@ -136,6 +141,27 @@ export default function HomeScreen() {
   }, [plannedMap, templates, today]);
 
   const daysUntilPay = settings ? daysUntilPayday(today, settings.payday) : null;
+
+  const nearestBridgeTip = useMemo(() => {
+    if (!settings) return null;
+    const year = Number(today.split('-')[0]);
+    const suggestions = suggestBridgeLeaves({
+      year,
+      holidays: OFFICIAL_HOLIDAYS,
+      workSchedule: settings.workSchedule,
+      today,
+      remainingAnnualLeaveDays: 14,
+    });
+    const nearest = suggestions.find((s) => {
+      const diff = Math.round(
+        (Date.UTC(...(s.bridgeDays[0]!.split('-').map(Number) as [number, number, number]))
+          - Date.UTC(...(today.split('-').map(Number) as [number, number, number])))
+        / 86400000,
+      );
+      return diff >= 0 && diff <= 60;
+    });
+    return nearest ?? null;
+  }, [settings, today]);
 
   const hasAnyEntry = useMemo(() => {
     for (const d of dayMap.values()) {
@@ -243,6 +269,27 @@ export default function HomeScreen() {
             <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.body, color: theme.muted, textAlign: 'center' }}>
               Bir güne dokunarak mesai veya izin ekleyebilirsin
             </Text>
+          </View>
+        )}
+
+        {/* Bridge leave tip */}
+        {nearestBridgeTip != null && !bridgeTipDismissed && (
+          <View style={{ backgroundColor: theme.successSurface, borderRadius: layout.radius.card, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Ionicons accessible={false} name="flag-outline" size={18} color={theme.success} />
+            <Text style={{ flex: 1, fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.ink, lineHeight: 18 }}>
+              {nearestBridgeTip.leaveDaysCount} gün izinle {nearestBridgeTip.totalDays} günlük tatil yapabilirsin — köprü önerisi yaklaşıyor!
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kapat"
+              onPress={() => {
+                setBridgeTipDismissed(true);
+                void saveCoachmarkDismissed(database, 'bridge_tip_v1');
+              }}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="close" size={16} color={theme.muted} />
+            </Pressable>
           </View>
         )}
 
