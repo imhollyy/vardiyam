@@ -233,7 +233,7 @@ function templateMap(templates: readonly ShiftTemplate[]): Map<string, ShiftTemp
   for (const template of templates) {
     validateShiftTemplate(template);
     if (byId.has(template.id) || codes.has(template.code)) {
-      return fail('DUPLICATE_TEMPLATE', 'Shift template ids and codes must be unique.');
+      return fail('DUPLICATE_TEMPLATE', 'Aynı vardiya düzeninde iki vardiya aynı kodu kullanamaz.');
     }
 
     byId.set(template.id, template);

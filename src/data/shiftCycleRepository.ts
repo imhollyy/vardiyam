@@ -92,6 +92,25 @@ async function listShiftTemplatesInternal(
   return rows.map(fromTemplateRow);
 }
 
+async function listTemplatesForCycle(
+  database: ShiftCycleDatabase,
+  cycle: ShiftCycle,
+): Promise<ShiftTemplate[]> {
+  const ids = [
+    ...new Set(
+      cycle.entries
+        .filter((e): e is { kind: 'SHIFT'; templateId: string } => e.kind === 'SHIFT')
+        .map((e) => e.templateId),
+    ),
+  ];
+  const templates: ShiftTemplate[] = [];
+  for (const id of ids) {
+    const t = await getShiftTemplateInternal(database, id);
+    if (t) templates.push(t);
+  }
+  return templates;
+}
+
 async function getShiftTemplateInternal(
   database: ShiftCycleDatabase,
   id: string,
@@ -156,7 +175,7 @@ async function getShiftCycleInternal(
     entries,
     effectiveFrom: row.effective_from,
   };
-  validateShiftCycle(cycle, await listShiftTemplatesInternal(database));
+  validateShiftCycle(cycle, await listTemplatesForCycle(database, cycle));
   return cycle;
 }
 
@@ -309,8 +328,6 @@ export async function appendShiftCycleVersion(
       );
     }
 
-    validateShiftCycle(cycle, await listShiftTemplatesInternal(database));
-
     // Delete any same-day version (same-day re-change): only touches effectiveFrom = today
     const sameDay = await database.getFirstAsync<{ id: string }>(
       'SELECT id FROM shift_cycles WHERE effective_from = ?;',
@@ -344,7 +361,7 @@ export async function createShiftCycle(
 ): Promise<void> {
   await withDatabaseTransaction(database, async () => {
     await assertForeignKeysEnabled(database);
-    validateShiftCycle(cycle, await listShiftTemplatesInternal(database));
+    validateShiftCycle(cycle, await listTemplatesForCycle(database, cycle));
     await database.runAsync(
       'INSERT INTO shift_cycles (id, name, timezone, anchor_local_date, start_index, entry_count, effective_from) ' +
         'VALUES (?, ?, ?, ?, ?, ?, ?);',
@@ -394,7 +411,6 @@ export async function saveShiftSchedule(
       );
     }
 
-    validateShiftCycle(cycle, await listShiftTemplatesInternal(database));
     const existing = await database.getFirstAsync<{ id: string }>(
       'SELECT id FROM shift_cycles WHERE id = ?;',
       cycle.id,
@@ -467,7 +483,7 @@ export async function updateShiftCycle(
 ): Promise<void> {
   await withDatabaseTransaction(database, async () => {
     await assertForeignKeysEnabled(database);
-    validateShiftCycle(cycle, await listShiftTemplatesInternal(database));
+    validateShiftCycle(cycle, await listTemplatesForCycle(database, cycle));
     const result = await database.runAsync(
       'UPDATE shift_cycles SET name = ?, timezone = ?, anchor_local_date = ?, ' +
         'start_index = ?, entry_count = ?, effective_from = ? WHERE id = ?;',
