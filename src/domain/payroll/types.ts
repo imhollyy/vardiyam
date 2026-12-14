@@ -24,6 +24,12 @@ export type Settings = {
   startDate: string | null;
   setupCompleted: boolean;
   hourlyLeavePolicy: HourlyLeavePolicy;
+  /** Hafta içi fazla mesai ek yüzdesi (bp). 5000 = %50 extra → toplam 1.5×. */
+  weekdayExtraBp: number;
+  /** Pazar / dinlenme günü çalışma ek yüzdesi (bp). 10000 = %100 extra → toplam 2×. */
+  restDayExtraBp: number;
+  /** Resmî tatil çalışma ek yüzdesi (bp). 10000 = %100 extra. */
+  holidayExtraBp: number;
 };
 
 export type DayEntry = {
@@ -48,7 +54,7 @@ export type ExtraIncome = {
   createdAt: string;
 };
 
-export type DayStatus = 'WORKED' | 'OFF' | 'LEAVE' | 'HOLIDAY';
+export type DayStatus = 'WORKED' | 'OFF' | 'LEAVE' | 'HOLIDAY' | 'NOT_EMPLOYED';
 
 export type DerivedDay = {
   localDate: string;
@@ -60,6 +66,8 @@ export type DerivedDay = {
   lateEarlyMinutes: number;
   isHoliday: boolean;
   isWeekend: boolean;
+  /** true: Pazar günü (tüm takvim); hafta içi oranı yerine dinlenme günü oranı uygulanır. */
+  isRestDay: boolean;
   shiftTemplateId: string | null;
   shiftNominalMinutes: number;
   note: string | null;
@@ -77,6 +85,10 @@ export type MonthlyStatement = {
   overtimeMinutes: number;
   overtimeMinor: number;
   holidayBonusMinor: number;
+  restDayWorkMinutes: number;
+  restDayWorkMinor: number;
+  holidayWorkMinutes: number;
+  holidayWorkMinor: number;
   deductionMinor: number;
   extraIncomeMinor: number;
   besDeductionMinor: number;
@@ -88,6 +100,9 @@ export type MonthlyStatement = {
   netMinor: number;
   hourlyLeaveOffsetMinutes: number;
   hourlyLeaveDeductionMinor: number;
+  salarySlices?: { from: string; to: string; salaryMinor: number }[];
+  /** Set when employment started within this period, e.g. "16 Kasım'da başladın · 15/30 gün" */
+  startDateNote?: string;
 };
 
 export type AnnualLeaveResult = {

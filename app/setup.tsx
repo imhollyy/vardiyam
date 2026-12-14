@@ -7,9 +7,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { markSetupCompleted, updateSettings } from '@/src/data/settingsRepository';
 import { saveShiftSchedule } from '@/src/data/shiftCycleRepository';
+import { upsertSalaryEntry } from '@/src/data/salaryHistoryRepository';
 import type { SalaryType, HourlyLeavePolicy } from '@/src/domain/payroll/types';
 import { PAYDAY_LAST, HOURLY_LEAVE_POLICY } from '@/src/domain/payroll/types';
 import { buildSetupPayload } from '@/src/features/setup/buildSetupPayload';
+import { APP_TIMEZONE } from '@/src/config/app';
+import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import {
   ScheduleEditor,
   defaultScheduleEditorDrafts,
@@ -26,7 +29,7 @@ import { MoneyField } from '@/src/components/ui/MoneyField';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { PageHeading } from '@/src/components/ui/PageHeading';
 
-type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'summary';
+type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'startDate' | 'summary';
 
 const BES_RATE_OPTIONS: { value: string; label: string }[] = [
   { value: '300', label: '%3 (varsayılan)' },
@@ -83,8 +86,9 @@ const STEP_META: Record<StepId, {
   payday:       { icon: 'calendar-number-outline',  title: 'Maas gunun hangisi?',           subtitle: 'Ayin hangi gunu maas aliyorsun?',                  skippable: true, skipLabel: 'Ayin son gunu' },
   bes:          { icon: 'shield-checkmark-outline', title: 'BES kesintisi var mi?',         subtitle: 'Bireysel emeklilik kesintisi uygulanıyor mu?',      skippable: true, skipLabel: 'Yok' },
   schedule:     { icon: 'time-outline',             title: 'Calisma duzenin',              subtitle: 'Vardiya duzeni ve saatlerini belirle.' },
-  currentShift: { icon: 'swap-horizontal-outline',  title: 'Su an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada calısıyorsun?' },
+  currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?' },
   hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kurali',           subtitle: 'Saatlik izin aldiginda ne yapilsın?',              skippable: true, skipLabel: 'Maasimdan kesilsin' },
+  startDate:    { icon: 'briefcase-outline',        title: 'İşe ne zaman başladın?',        subtitle: 'Yıllık izin, kıdem ve bu ayki maaşın için kullanılır.',  skippable: true, skipLabel: 'Atla' },
   summary:      { icon: 'checkmark-circle-outline', title: 'Hazir!',                       subtitle: 'Bilgilerin dogru mu? Son bir goz at.' },
 };
 
@@ -96,6 +100,7 @@ export default function SetupScreen() {
   const [salary, setSalary] = useState<SalaryDraft>(INITIAL_SALARY);
   const [schedule, setSchedule] = useState<ScheduleEditorValue>(INITIAL_SCHEDULE);
   const [hourlyLeavePolicy, setHourlyLeavePolicy] = useState<HourlyLeavePolicy>(HOURLY_LEAVE_POLICY.BASE_PAY);
+  const [startDate, setStartDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +109,7 @@ export default function SetupScreen() {
     if (schedule.shiftPattern === 'TWO_SHIFT' || schedule.shiftPattern === 'THREE_SHIFT') {
       list.push('currentShift');
     }
-    list.push('hourlyLeave', 'summary');
+    list.push('hourlyLeave', 'startDate', 'summary');
     return list;
   }, [schedule.shiftPattern]);
 
@@ -137,6 +142,7 @@ export default function SetupScreen() {
       const pad = (n: number) => String(n).padStart(2, '0');
       const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       const templateIds = schedule.templateDrafts.map(() => randomUUID());
+      const resolvedStartDate = startDate || null;
       const payload = buildSetupPayload(
         {
           salaryText: salary.salaryText,
@@ -148,7 +154,7 @@ export default function SetupScreen() {
           shiftPattern: schedule.shiftPattern,
           templateDrafts: schedule.templateDrafts,
           currentShiftIndex: schedule.currentShiftIndex,
-          startDate: '',
+          startDate: startDate,
         },
         templateIds,
         randomUUID(),
@@ -162,10 +168,17 @@ export default function SetupScreen() {
         shiftPattern: payload.shiftPattern,
         besEnabled: payload.besEnabled,
         besRateBp: payload.besRateBp,
-        startDate: null,
+        startDate: resolvedStartDate,
         hourlyLeavePolicy,
       });
       await saveShiftSchedule(database, payload.templates, payload.cycle, payload.effectiveFrom);
+      // Seed salary history with the initial salary
+      await upsertSalaryEntry(database, {
+        id: randomUUID(),
+        effectiveFrom: resolvedStartDate ?? '2020-01-01',
+        salaryMinor: payload.salaryMinor,
+        createdAt: new Date().toISOString(),
+      });
       await markSetupCompleted(database);
       router.replace('/(tabs)');
     } catch (e) {
@@ -173,7 +186,7 @@ export default function SetupScreen() {
     } finally {
       setSaving(false);
     }
-  }, [database, salary, schedule, router, hourlyLeavePolicy]);
+  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate]);
 
   const handleNext = useCallback(() => {
     if (isLast) { void handleFinish(); }
@@ -197,6 +210,9 @@ export default function SetupScreen() {
         break;
       case 'hourlyLeave':
         setHourlyLeavePolicy(HOURLY_LEAVE_POLICY.BASE_PAY);
+        break;
+      case 'startDate':
+        setStartDate('');
         break;
       default: break;
     }
@@ -228,7 +244,7 @@ export default function SetupScreen() {
         {meta.skippable && !isLast ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Atla: ${meta.skipLabel ?? 'Simdi degil'}`}
+            accessibilityLabel={`Atla: ${meta.skipLabel ?? 'Şimdi değil'}`}
             onPress={handleSkip}
             style={[styles.navBtn, styles.skipBtnInner]}
           >
@@ -332,7 +348,7 @@ export default function SetupScreen() {
         )}
 
         {currentStep === 'schedule' && (
-          <ScheduleEditor value={schedule} onChange={setSchedule} />
+          <ScheduleEditor value={schedule} onChange={setSchedule} showCurrentShift={false} />
         )}
 
         {currentStep === 'currentShift' && (
@@ -371,6 +387,19 @@ export default function SetupScreen() {
           </Card>
         )}
 
+        {currentStep === 'startDate' && (
+          <Card>
+            <DateTimePickerField
+              mode="date"
+              label="İşe başlama tarihi"
+              value={startDate}
+              timezone={APP_TIMEZONE}
+              onChange={setStartDate}
+              maximumDate={new Date()}
+            />
+          </Card>
+        )}
+
         {currentStep === 'summary' && (
           <View style={styles.stepBody}>
             <Card>
@@ -402,7 +431,7 @@ export default function SetupScreen() {
 
       <View style={styles.buttons}>
         <ActionButton
-          label={saving ? 'Kaydediliyor...' : isLast ? 'Basla' : 'Ileri'}
+          label={saving ? 'Kaydediliyor...' : isLast ? 'Başla' : 'İleri'}
           onPress={handleNext}
           disabled={!canAdvance() || saving}
           icon={isLast ? 'checkmark' : 'chevron-forward'}

@@ -4,18 +4,40 @@
 
 ## CURRENT STATE
 
-- **Tarih:** 2026-11-24
-- **Proje:** Mesai Pusulası (eski: Vardiyam)
-- **Aktif aşama:** Sadeleştirme — `feat/yeni-tasarim` branch — 4 AŞAMA TAMAMLANDI
-- **Durum:** Aşama 1–4 bitti. Kurulum sihirbazı 3 soruya indirildi, ScheduleEditor paylaşımlı bileşen, 4 sekme (Raporlar kaldırıldı), MonthGrid paylaşımlı takvim, ana ekran yeniden tasarımı (InkCard+FAB), gün düzenleme 3-satır chip + undo tostu, Kazanç/Raporlar birleşmesi (SegmentedControl), ilk kullanım koçmarkları, boş durum ekranları, 44pt dokunma hedefleri, dead code temizliği.
-- **Aktif branch:** feat/yeni-tasarim
-- **Son commitler:** 9d3828e (Aş.1) → db0c6ca (Aş.2) → 373f52e,01a6ffa,cdef279 (Aş.3) → 91217a4,a539784,90257c5 (Aş.4)
-- **Doğrulama:** `npm test` PASS 370/370; `tsc --noEmit` PASS; lint PASS. Gerçek cihaz NOT TESTED.
-- **Önemli uyarı:** GitHub deposu public; gerçek ücret ve kişisel veri commit edilmez. main merge için kurucu onayı gerekli.
+- **Tarih:** 2026-12-12
+- **Proje:** Vardiyam (ürün adı bazı eski kayıtlarda Mesai Pusulası)
+- **Aktif branch:** `feat/tur-3`
+- **HEAD:** `227360025f012660e481216a1aa5a761d8618688` — `fix: setup start date step uses DateTimePickerField instead of TextInput` (2026-11-25)
+- **Remote karşılaştırması:** `origin/feat/tur-3` `c130afc` üzerinde; yerel HEAD remote'dan 1 commit ileride. Güncel PR/CI durumu bu incelemede doğrulanamadı.
+- **Çalışma ağacı:** Kullanıcı değişiklikleri korunuyor: `app.json`, `expo-env.d.ts` değişmiş; `eas.json` ekli. Bu dosyalar bu dokümantasyon görevinde değiştirilmedi.
+- **Gerçek durum:** Tur 3 ve Tur 4 Aşama 1–2 kodu mevcut. Otomatik kontroller HEAD `2273600` için bu oturumda çalıştırılmadı. `7dec1dd` commit açıklamasında 420/420 test, typecheck ve lint sonucu tarihî kanıt olarak kayıtlı; cihaz kabulü yapılmış sayılmaz.
+- **Cihaz kabulü:** Tur 3/4 için gerçek telefon testi, ekran görüntüsü, küçük ekran/büyük yazı ve VoiceOver/TalkBack doğrulaması mevcut kanıtlarla **NOT RUN**.
+- **Açık uyumsuzluk:** Günlük ve görev belgeleri 24 Kasım'da kalmış; checkout'taki Tur 3/4 commitleri ve UI davranışlarıyla eşleşmiyordu. Bu kayıtlar `docs/tasks/TUR-3-4.md` içinde kanıt/kabul tablosuyla uzlaştırıldı.
+- **Önemli uyarı:** Public repoya gerçek ücret/kişisel veri konmaz. `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
 
 ## NEXT ACTION
 
-Aşama 1-4 telefonda test et; onaylanırsa PR aç
+Android telefonda aşağıdaki ilk kurulum/yeniden açılış senaryosunu izole Expo Go test profiliyle uygula; Expo Go’da daha önce Vardiyam verisi kullanılmış ve korunması gerekiyorsa açma. Vardiya kapsamındaki gelecek hafta/iki hafta aynı shift boşluklarını PASS sayma.
+
+### 2026-12-12 — Durum uzlaştırması (yalnız dokümantasyon)
+
+- Başlangıç doğrulaması: branch `feat/tur-3`, HEAD `227360025f012660e481216a1aa5a761d8618688`; `origin/feat/tur-3` `c130afc`, yerel dal +1 commit. `app.json`, `expo-env.d.ts`, `eas.json` kullanıcı değişiklikleri korundu.
+- Commit/kod eşleştirmesi: `3c642fe` (Tur 4 Aşama 1: migration 105/106, shift cycle geçmişi, vardiya türü/renkleri, kurulum davranışı); `7dec1dd` (Aşama 2: migration 107, maaş geçmişi, işe başlama tarihi ve `NOT_EMPLOYED`); `c130afc` (ScheduleEditor saat seçicisi); `2273600` (kurulum başlangıç tarihi seçicisi). Kod ve test yolları `docs/tasks/TUR-3-4.md` içinde.
+- `7dec1dd` commit mesajında 420 test, typecheck ve lint PASS yazıyor; bu, o commit tarihindeki kayıt olarak tutuldu. Bu oturumda kontroller çalıştırılmadı. Cihaz kabulü, PR ve CI sonucu doğrulanmadı.
+- `app/shift-change.tsx` mevcut davranışı bugünden geçerli cycle sürümü oluşturmakla sınırlı gösteriyor; ileri tarih/“bu hafta–gelecek hafta” seçimi yok. Bu nedenle istenen gelecek hafta akışı eksik kapsam/karar olarak kaydedildi; uygulanmış veya cihazda test edilmiş sayılmıyor.
+- Değişen belgeler: `docs/progress/PROGRESS.md`, `docs/tasks/TUR-3-4.md`. `git diff --check` PASS; yalnız önceden dirty kullanıcı dosyaları için Git LF→CRLF uyarıları vardı.
+- **NEXT ACTION:** `docs/tasks/TUR-3-4.md` içindeki gerçek cihaz kontrol listesini telefonda, sentetik test verisiyle yürüt ve her madde için PASS/FAIL/NOT RUN kanıtı kaydet.
+
+### 2026-12-12 — Tur 3/4 Android ilk akış hazırlığı
+
+- Yeniden doğrulama: branch `feat/tur-3`, HEAD `227360025f012660e481216a1aa5a761d8618688`; mevcut kullanıcı değişiklikleri `app.json`, `expo-env.d.ts`, `eas.json` korunuyor.
+- Repo: Expo SDK `~58.0.26`, React Native `0.88.1`, `@react-native-community/datetimepicker` `9.2.1`; EAS `development` profili `developmentClient: true` istiyor. Bu turda build yasak olduğundan development build yolu kullanılmadı. Expo Go SDK58 Android paketi mevcut; DateTimePicker Expo Go desteklenen native modüllerinde listeleniyor: https://expo.dev/go?device=true&platform=android&sdkVersion=58 ve https://docs.expo.dev/versions/latest/sdk/third-party-overview/.
+- Yerel dev server: `npx expo start --lan --port 8081` çalışıyor; host `192.168.1.87` Ethernet/Private arayüzü ve `http://192.168.1.87:8081/status` hosttan HTTP 200 verdi. Telefonda ağ erişimi/QR açılışı doğrulanmadı. `adb devices -l` bağlı cihaz listelemedi. Expo Go profilinde önceki Vardiyam DB olup olmadığı okunmadı; aynı Expo Go profilinde eski test verisi varsa açmayın. Native uygulama verisi Expo Go sandbox'ından ayrıdır.
+- Kabul listesi `docs/tasks/TUR-3-4.md` içinde önceki gereksinimlerle güncellendi: bugünden başlayan cycle değişikliği kısmen mevcut; gelecek hafta ve iki hafta aynı vardiyayı manuel seçme yok; tek günlük takvim override'ı cycle'dan ayrı ve sonraki günleri kaydırmama davranışı Product Spec + testte mevcut.
+- Güvenli ilk girdiler: weekly-three, 08:00–16:00 / 16:00–00:00 / 00:00–08:00; ücret atla veya yalnız sentetik değer. Bugünkü vardiya seçilen pattern başlangıç günüyle karşılaştırılmalı; hangi günün bugüne geleceği önceden varsayılmamalı.
+- UI becerileri: `vardiyam-ui-quality` v1.0 ve `ui-ux-pro-max` (kurulu yerel katalog) okundu; `python .agents/skills/ui-ux-pro-max/scripts/search.py "mobile first run onboarding persisted local state app restart Android accessibility" --domain ux` çalıştırıldı. Sonuç: Skip/Back ve mobil ilk ekran rehberi; uygulama zaten native controls/mevcut Vardiyam tokenlarını kullanıyor, bu görevde UI değişikliği yapılmadı. `vardiyam-task-flow` v1.0 preflight/progress kaydı için okundu ve uygulandı.
+- Cihaz açılışı ve kullanıcı kabulü **NOT RUN**. `expo start` server açık; Android cihaz yok. Uygulama Expo Go içinde daha önce çalıştırılmışsa migration kodu eski (1–9) şemayı silebildiği için eski/test verisini bilinmeden riske atma.
+- **NEXT ACTION:** Telefon Expo Go’da bu projeyi daha önce kullanmadıysa (ve Android Expo Go SDK58 zaten kuruluysa) URL `exp://192.168.1.87:8081` ile aç; setup’ı sentetik haftalık vardiya ile tamamla, ana ekrandaki bugünkü vardiyayı kontrol et, uygulamayı kapat/aç ve setup tekrarı/veri korunumu sonucunu kaydet. Aksi halde ayrı ve boş Expo Go profili/cihazı sağlanmadan açma.
 
 ### 2026-11-07 — VDY-014 — IMPLEMENTATION / VERIFICATION CHECKPOINT
 

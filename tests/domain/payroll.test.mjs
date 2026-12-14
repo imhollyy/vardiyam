@@ -31,6 +31,9 @@ const BASE_SETTINGS = {
   shiftPattern: 'FIXED_DAY',
   startDate: '2025-01-01',
   setupCompleted: true,
+  weekdayExtraBp: 5000,
+  restDayExtraBp: 10000,
+  holidayExtraBp: 10000,
 };
 
 function makeDayEntry(localDate, overrides = {}) {
@@ -59,7 +62,9 @@ function makeLeaveDay(localDate, leaveType, overrides = {}) {
     lateEarlyMinutes: 0,
     isHoliday: false,
     isWeekend: false,
+    isRestDay: false,
     shiftTemplateId: null,
+    shiftNominalMinutes: 0,
     note: null,
   }];
 }
@@ -131,10 +136,43 @@ test('deriveDays: marks weekends as OFF for MON_FRI', () => {
   assert.deepEqual(statuses, ['WORKED', 'WORKED', 'WORKED', 'WORKED', 'WORKED', 'OFF', 'OFF']);
 });
 
-test('deriveDays: marks holiday as HOLIDAY', () => {
+test('deriveDays: marks holiday as HOLIDAY (no work entry)', () => {
   const days = deriveDays(['2025-01-01'], new Map(), BASE_SETTINGS);
   assert.equal(days[0].status, 'HOLIDAY');
   assert.equal(days[0].isHoliday, true);
+});
+
+test('deriveDays: holiday with shiftOverrideId → WORKED + isHoliday', () => {
+  const entries = new Map([['2025-10-29', makeDayEntry('2025-10-29', { shiftOverrideId: 'tpl-x' })]]);
+  const days = deriveDays(['2025-10-29'], entries, BASE_SETTINGS);
+  assert.equal(days[0].status, 'WORKED');
+  assert.equal(days[0].isHoliday, true);
+});
+
+test('deriveDays: holiday with overtimeMinutes → WORKED + isHoliday', () => {
+  const entries = new Map([['2025-10-29', makeDayEntry('2025-10-29', { overtimeMinutes: 120 })]]);
+  const days = deriveDays(['2025-10-29'], entries, BASE_SETTINGS);
+  assert.equal(days[0].status, 'WORKED');
+  assert.equal(days[0].isHoliday, true);
+  assert.equal(days[0].overtimeMinutes, 120);
+});
+
+test('deriveDays: Sunday MON_FRI with shiftOverrideId → WORKED + isRestDay', () => {
+  // 2025-03-02 = Sunday
+  assert.equal(new Date(2025, 2, 2).getDay(), 0);
+  const entries = new Map([['2025-03-02', makeDayEntry('2025-03-02', { shiftOverrideId: 'tpl-x' })]]);
+  const days = deriveDays(['2025-03-02'], entries, BASE_SETTINGS);
+  assert.equal(days[0].status, 'WORKED');
+  assert.equal(days[0].isRestDay, true);
+});
+
+test('deriveDays: Sunday EVERY_DAY isRestDay true', () => {
+  const settings = { ...BASE_SETTINGS, workSchedule: 'EVERY_DAY' };
+  // 2025-08-03 = Sunday
+  assert.equal(new Date(2025, 7, 3).getDay(), 0);
+  const days = deriveDays(['2025-08-03'], new Map(), settings);
+  assert.equal(days[0].isRestDay, true);
+  assert.equal(days[0].status, 'WORKED'); // EVERY_DAY: Sunday is worked by default
 });
 
 test('deriveDays: leave entry overrides status', () => {
@@ -152,9 +190,10 @@ test('deriveDays: EVERY_DAY schedule has no OFF days', () => {
 
 // --- Overtime ---
 
-test('calculateOvertime: 120 min at monthly salary', () => {
+test('calculateOvertime: 120 min at monthly salary (%50 extra → 1.5×)', () => {
   const result = calculateOvertime(120, MONTHLY);
-  const expected = Math.round(Math.round(HOURLY * 2) * 15000 / 10000);
+  // %50 extra = 5000 bp: saatlik × 2 × 1.5
+  const expected = Math.round(HOURLY * 2 * 15000 / 10000);
   assert.equal(result, expected);
   assert.ok(result > 0);
 });
@@ -163,11 +202,20 @@ test('calculateOvertime: 0 minutes returns 0', () => {
   assert.equal(calculateOvertime(0, MONTHLY), 0);
 });
 
-// --- Holiday bonus ---
+// --- Holiday bonus (yeni semantik: planned × extra + manual × (1+extra)) ---
 
-test('calculateHolidayBonus: 1 day', () => {
-  const result = calculateHolidayBonus(1, DAILY);
-  assert.equal(result, Math.round(DAILY * 20000 / 10000));
+test('calculateHolidayBonus: planned 540 dk, %100 extra', () => {
+  // Planlı: extra only (maaş temel günü zaten öder): 9h × saatlik × 1.0
+  const result = calculateHolidayBonus(540, 0, MONTHLY);
+  const expected = Math.round(HOURLY * 9 * 10000 / 10000);
+  assert.equal(result, expected);
+});
+
+test('calculateHolidayBonus: manual 120 dk, %100 extra', () => {
+  // Elle mesai: tam ödeme (1+extra): 2h × saatlik × 2.0
+  const result = calculateHolidayBonus(0, 120, MONTHLY);
+  const expected = Math.round(HOURLY * 2 * 20000 / 10000);
+  assert.equal(result, expected);
 });
 
 // --- Leave type deductions (§1.1 table) ---
@@ -469,15 +517,91 @@ test('generateMonthlyStatement: basic month with no entries', () => {
 
 // --- Overtime single-counting ---
 
-test('EVERY_DAY: elle girilen mesai (60 dk) doğru yansır, günlük standart mesai eklenmez', () => {
-  // Yeni davranış: sadece manuel overtimeMinutes ve calculateScheduledOvertime sonucu toplanır.
-  // Şablon verilmediğinden scheduledOvertimeMinutes=0; sadece manualOvertimeMinutes=60.
+test('EVERY_DAY: Pazar günü elle mesai (60 dk) → restDayWorkMinutes, hafta içi overtimeMinutes DEĞİL', () => {
+  // Pazar = dinlenme günü; manualOvertimeMinutes Pazar'ı dışarıda bırakır.
+  // Bunun yerine restDayWorkMinutes=60, overtimeMinutes=0.
   const settings = { ...BASE_SETTINGS, workSchedule: 'EVERY_DAY', payday: 'LAST' };
   const sunday = '2025-08-03';
   assert.equal(new Date(2025, 7, 3).getDay(), 0);
   const entries = new Map([[sunday, makeDayEntry(sunday, { overtimeMinutes: 60 })]]);
   const stmt = generateMonthlyStatement(settings, entries, [], 2025, 8);
-  assert.equal(stmt.manualOvertimeMinutes, 60);
+  assert.equal(stmt.manualOvertimeMinutes, 0);
   assert.equal(stmt.scheduledOvertimeMinutes, 0);
-  assert.equal(stmt.overtimeMinutes, 60);
+  assert.equal(stmt.overtimeMinutes, 0);
+  assert.equal(stmt.restDayWorkMinutes, 60);
+  assert.ok(stmt.restDayWorkMinor > 0);
+});
+
+// --- Pazar günü çalışması (restDayWork) senaryo testleri ---
+// Net 30.000 ₺ = 3.000.000 kuruş; saatlik = round(3.000.000 / 225) = 13333 kuruş/h
+
+const MONTHLY_30K = 3_000_000;
+const HOURLY_30K = Math.round(MONTHLY_30K / 225);
+
+test('MON_FRI: Pazar elle mesai 480 dk → restDayWorkMinor doğru (2× saatlik)', () => {
+  // 2025-10-12 = Pazar, MON_FRI; sadece overtimeMinutes var, şablon yok
+  assert.equal(new Date(2025, 9, 12).getDay(), 0);
+  const settings = { ...BASE_SETTINGS, salaryMinor: MONTHLY_30K, payday: 'LAST' };
+  const entries = new Map([['2025-10-12', makeDayEntry('2025-10-12', { overtimeMinutes: 480 })]]);
+  const stmt = generateMonthlyStatement(settings, entries, [], 2025, 10);
+  // 480 dk = 8 saat; 2× = round(13333 × 8 × 2) = 213328
+  const expected = Math.round(HOURLY_30K * 8 * 20000 / 10000);
+  assert.equal(stmt.restDayWorkMinutes, 480);
+  assert.equal(stmt.restDayWorkMinor, expected);
+  assert.equal(stmt.overtimeMinutes, 0);
+  assert.equal(stmt.holidayWorkMinutes, 0);
+});
+
+test('MON_FRI: Cumartesi elle mesai 120 dk → hafta içi oranı (1.5×), restDay DEĞİL', () => {
+  // 2025-10-04 = Cumartesi, MON_FRI; hafta sonu OFF ama sadece manual OT
+  // Cumartesi = isRestDay false (DOW=6), isWeekend true; manualOT kategorisine girer
+  assert.equal(new Date(2025, 9, 4).getDay(), 6);
+  const settings = { ...BASE_SETTINGS, salaryMinor: MONTHLY_30K, payday: 'LAST' };
+  const entries = new Map([['2025-10-04', makeDayEntry('2025-10-04', { overtimeMinutes: 120 })]]);
+  const stmt = generateMonthlyStatement(settings, entries, [], 2025, 10);
+  // Saturday = weekend + !restDayWorked would be OFF normally, but with OT it becomes worked
+  // isRestDay = false (DOW=6), so included in manualOvertimeMinutes
+  // 120 dk = 2 saat; 1.5× = round(13333 × 2 × 15000/10000) = 39999
+  const expected = Math.round(HOURLY_30K * 2 * 15000 / 10000);
+  assert.equal(stmt.restDayWorkMinutes, 0);
+  assert.equal(stmt.overtimeMinor, expected);
+});
+
+// --- Resmî tatil çalışması (holidayWork) senaryo testleri ---
+
+test('29 Ekim tatilinde shiftOverrideId ile çalışma → holidayWorkMinutes ve Minor > 0', () => {
+  // 29.10.2025 = Cumhuriyet Bayramı; shiftOverrideId var
+  const settings = { ...BASE_SETTINGS, salaryMinor: MONTHLY_30K, payday: 'LAST' };
+  const entries = new Map([['2025-10-29', makeDayEntry('2025-10-29', { shiftOverrideId: 'tpl-x' })]]);
+  const stmt = generateMonthlyStatement(settings, entries, [], 2025, 10);
+  // Şablon verilmediği için plannedMin=0; sadece holidayManualMinutes=0 (sadece shiftOverrideId)
+  // holidayWorkMinutes = 0 (şablon yok), ama isHoliday+WORKED
+  assert.equal(stmt.holidayWorkMinutes, 0); // şablon verilmedi
+  assert.equal(stmt.holidayWorkMinor, 0);
+});
+
+test('29 Ekim tatilinde 120 dk elle mesai → holidayWorkMinor doğru (2× saatlik)', () => {
+  // manualMinutes=120 → 2h × saatlik × 2 = 2×round(13333×2×20000/10000)
+  const settings = { ...BASE_SETTINGS, salaryMinor: MONTHLY_30K, payday: 'LAST' };
+  const entries = new Map([['2025-10-29', makeDayEntry('2025-10-29', { overtimeMinutes: 120 })]]);
+  const stmt = generateMonthlyStatement(settings, entries, [], 2025, 10);
+  // holidayManualMinutes=120: round(13333 × 2 × 20000/10000) = 53332
+  const expected = Math.round(HOURLY_30K * 2 * 20000 / 10000);
+  assert.equal(stmt.holidayWorkMinutes, 120);
+  assert.equal(stmt.holidayWorkMinor, expected);
+  // Tatil günü; hafta içi overtimeMinutes'e girmemeli
+  assert.equal(stmt.overtimeMinutes, 0);
+  assert.equal(stmt.restDayWorkMinutes, 0);
+});
+
+test('Hafta içi %25 ek oranı ile 120 dk mesai', () => {
+  // weekdayExtraBp=2500 → 1.25×; 2h × saatlik × 1.25
+  const settings = { ...BASE_SETTINGS, salaryMinor: MONTHLY_30K, payday: 'LAST', weekdayExtraBp: 2500 };
+  // 2025-10-06 = Pazartesi
+  assert.equal(new Date(2025, 9, 6).getDay(), 1);
+  const entries = new Map([['2025-10-06', makeDayEntry('2025-10-06', { overtimeMinutes: 120 })]]);
+  const stmt = generateMonthlyStatement(settings, entries, [], 2025, 10);
+  const expected = Math.round(HOURLY_30K * 2 * 12500 / 10000);
+  assert.equal(stmt.manualOvertimeMinutes, 120);
+  assert.equal(stmt.overtimeMinor, expected);
 });

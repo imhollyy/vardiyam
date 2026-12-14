@@ -15,6 +15,7 @@ import {
   updateShiftCycle,
   updateShiftTemplate,
   saveShiftSchedule,
+  appendShiftCycleVersion,
   ShiftStorageError,
 } from '../../src/data/shiftCycleRepository.ts';
 
@@ -196,19 +197,19 @@ test('cycle with unknown template is rejected by domain validation', async () =>
 test('failed saveShiftSchedule rolls back all changes', async () => {
   const { sqlite, database } = await setup();
   try {
-    await createShiftTemplate(database, day());
+    // Two templates with the same code within the passed array — intra-cycle duplicate
     const conflictTemplates = [
       { ...night(), id: 'new-night' },
-      { ...day(), id: 'conflict', code: 'D', name: 'Conflict' },
+      { ...night(), id: 'conflict-night', name: 'Conflict Night' },
     ];
     const c = {
       id: 'bad', name: 'Bad', timezone: 'Europe/Istanbul',
       anchorLocalDate: '2026-01-01', startIndex: 0,
-      entries: [{ kind: 'SHIFT', templateId: 'new-night' }, { kind: 'SHIFT', templateId: 'conflict' }],
+      entries: [{ kind: 'SHIFT', templateId: 'new-night' }, { kind: 'SHIFT', templateId: 'conflict-night' }],
     };
     await assert.rejects(saveShiftSchedule(database, conflictTemplates, c));
     assert.equal(await getShiftTemplate(database, 'new-night'), null);
-    assert.equal(await getShiftTemplate(database, 'conflict'), null);
+    assert.equal(await getShiftTemplate(database, 'conflict-night'), null);
     assert.equal(await getShiftCycle(database, 'bad'), null);
   } finally { sqlite.close(); }
 });
@@ -259,6 +260,64 @@ test('MON_SAT fixed-day cycle has 7 entries: 6 shift + 1 off', async () => {
   } finally { sqlite.close(); }
 });
 
+test('appendShiftCycleVersion: inserts new row, old row untouched', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    await createShiftTemplate(database, day());
+    const c1 = { ...cycle(), id: 'v1', effectiveFrom: '2026-01-05' };
+    await createShiftCycle(database, c1, '2026-01-05');
+
+    const c2 = { ...cycle(), id: 'v2', anchorLocalDate: '2026-01-19', startIndex: 0, effectiveFrom: '2026-01-19' };
+    await appendShiftCycleVersion(database, [day()], c2, '2026-01-19');
+
+    const all = await listShiftCycles(database);
+    assert.equal(all.length, 2, 'both rows must exist');
+    const v1 = await getShiftCycle(database, 'v1');
+    assert.equal(v1.effectiveFrom, '2026-01-05', 'old effectiveFrom must not be touched');
+  } finally { sqlite.close(); }
+});
+
+test('appendShiftCycleVersion: same-day re-change replaces only that row', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    await createShiftTemplate(database, day());
+    const c1 = { ...cycle(), id: 'v1', effectiveFrom: '2026-01-05' };
+    await createShiftCycle(database, c1, '2026-01-05');
+
+    const c2a = { ...cycle(), id: 'v2a', anchorLocalDate: '2026-01-19', effectiveFrom: '2026-01-19' };
+    await appendShiftCycleVersion(database, [day()], c2a, '2026-01-19');
+
+    const c2b = { ...cycle(), id: 'v2b', anchorLocalDate: '2026-01-19', effectiveFrom: '2026-01-19' };
+    await appendShiftCycleVersion(database, [day()], c2b, '2026-01-19');
+
+    const all = await listShiftCycles(database);
+    assert.equal(all.length, 2, 'same-day re-change replaces the same-day row');
+    assert.ok(all.some((c) => c.id === 'v1'), 'original v1 row preserved');
+    assert.ok(all.some((c) => c.id === 'v2b'), 'latest same-day row present');
+    assert.ok(!all.some((c) => c.id === 'v2a'), 'replaced same-day row removed');
+  } finally { sqlite.close(); }
+});
+
+test('appendShiftCycleVersion: older history rows are never modified', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    await createShiftTemplate(database, day());
+    const c1 = { ...cycle(), id: 'h1', anchorLocalDate: '2026-01-05', effectiveFrom: '2026-01-05' };
+    await createShiftCycle(database, c1, '2026-01-05');
+    const c2 = { ...cycle(), id: 'h2', anchorLocalDate: '2026-01-12', effectiveFrom: '2026-01-12' };
+    await appendShiftCycleVersion(database, [day()], c2, '2026-01-12');
+    const c3 = { ...cycle(), id: 'h3', anchorLocalDate: '2026-01-19', effectiveFrom: '2026-01-19' };
+    await appendShiftCycleVersion(database, [day()], c3, '2026-01-19');
+
+    const all = await listShiftCycles(database);
+    assert.equal(all.length, 3);
+    const h1 = await getShiftCycle(database, 'h1');
+    assert.equal(h1.effectiveFrom, '2026-01-05');
+    const h2 = await getShiftCycle(database, 'h2');
+    assert.equal(h2.effectiveFrom, '2026-01-12');
+  } finally { sqlite.close(); }
+});
+
 test('shift change re-aligns cycle with new startIndex', async () => {
   const { sqlite, database } = await setup();
   try {
@@ -281,5 +340,65 @@ test('shift change re-aligns cycle with new startIndex', async () => {
     assert.equal(loaded.startIndex, 7);
     assert.equal(loaded.anchorLocalDate, '2026-01-19');
     assert.equal(loaded.entries[loaded.startIndex].templateId, 'night');
+  } finally { sqlite.close(); }
+});
+
+// Regression: schedule change must not fail with DUPLICATE_TEMPLATE when old template codes
+// remain in the DB from prior cycle versions (Tur 5 Aşama 1 fix).
+
+test('sabit-gündüz → gece → sabit-gündüz değişimi DUPLICATE_TEMPLATE hatası vermez', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    const mk = (ids) => ids.map((id) => ({ kind: 'SHIFT', templateId: id }));
+
+    const c1 = { id: 'c1', name: 'Day-only', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-05', startIndex: 0, entries: mk(['day']) };
+    await saveShiftSchedule(database, [day()], c1, '2026-01-05');
+
+    const c2 = { id: 'c2', name: 'Two-shift', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-19', startIndex: 0, entries: mk(['day', 'night']) };
+    await appendShiftCycleVersion(database, [day(), night()], c2, '2026-01-19');
+
+    const c3 = { id: 'c3', name: 'Day-only again', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-02-02', startIndex: 0, entries: mk(['day']) };
+    await assert.doesNotReject(appendShiftCycleVersion(database, [day()], c3, '2026-02-02'));
+
+    assert.equal((await listShiftCycles(database)).length, 3);
+  } finally { sqlite.close(); }
+});
+
+test('2 vardiyalı → 3 vardiyalı → 2 vardiyalı değişim DUPLICATE_TEMPLATE hatası vermez', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    const eve = { id: 'eve', code: 'E', name: 'Evening', startLocalTime: '14:00', endLocalTime: '22:00', standardMinutes: 480, breakMinutes: 30 };
+    const mk = (ids) => ids.map((id) => ({ kind: 'SHIFT', templateId: id }));
+
+    const c1 = { id: 's1', name: 'Two', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-05', startIndex: 0, entries: mk(['day', 'night']) };
+    await saveShiftSchedule(database, [day(), night()], c1, '2026-01-05');
+
+    const c2 = { id: 's2', name: 'Three', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-19', startIndex: 0, entries: mk(['day', 'night', 'eve']) };
+    await appendShiftCycleVersion(database, [day(), night(), eve], c2, '2026-01-19');
+
+    const c3 = { id: 's3', name: 'Two again', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-02-02', startIndex: 0, entries: mk(['day', 'night']) };
+    await assert.doesNotReject(appendShiftCycleVersion(database, [day(), night()], c3, '2026-02-02'));
+
+    assert.equal((await listShiftCycles(database)).length, 3);
+  } finally { sqlite.close(); }
+});
+
+test('aynı gün iki kez vardiya değişimi DUPLICATE_TEMPLATE hatası vermez', async () => {
+  const { sqlite, database } = await setup();
+  try {
+    const mk = (ids) => ids.map((id) => ({ kind: 'SHIFT', templateId: id }));
+    const c1 = { id: 'base2', name: 'Base', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-05', startIndex: 0, entries: mk(['day']) };
+    await saveShiftSchedule(database, [day()], c1, '2026-01-05');
+
+    const c2a = { id: 'ch-a', name: 'Change A', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-19', startIndex: 0, entries: mk(['day', 'night']) };
+    await appendShiftCycleVersion(database, [day(), night()], c2a, '2026-01-19');
+
+    const c2b = { id: 'ch-b', name: 'Change B', timezone: 'Europe/Istanbul', anchorLocalDate: '2026-01-19', startIndex: 0, entries: mk(['day']) };
+    await assert.doesNotReject(appendShiftCycleVersion(database, [day()], c2b, '2026-01-19'));
+
+    const all = await listShiftCycles(database);
+    assert.equal(all.length, 2);
+    assert.ok(all.some((c) => c.id === 'ch-b'));
+    assert.ok(!all.some((c) => c.id === 'ch-a'));
   } finally { sqlite.close(); }
 });

@@ -22,8 +22,9 @@ import { ChoiceChip } from '@/src/components/ui/ChoiceChip';
 import {
   listShiftCycles,
   listShiftTemplates,
-  saveShiftSchedule,
+  appendShiftCycleVersion,
 } from '@/src/data/shiftCycleRepository';
+import { upsertSalaryEntry } from '@/src/data/salaryHistoryRepository';
 import type { ShiftCycle, ShiftTemplate } from '@/src/domain/shift-cycle/index';
 import { getLocalToday, mondayOfLocalDate } from '@/src/features/shifts/dates';
 import { getSettings, updateSettings } from '@/src/data/settingsRepository';
@@ -179,7 +180,7 @@ const SHIFT_PATTERN_LABEL: Record<string, string> = {
   TWO_SHIFT: '2 vardiya', THREE_SHIFT: '3 vardiya',
 };
 
-type SheetName = 'salary' | 'hourlyLeave' | 'schedule' | null;
+type SheetName = 'salary' | 'hourlyLeave' | 'overtime' | 'schedule' | 'raise' | null;
 
 export default function SettingsScreen() {
   const database = useAppDatabase();
@@ -200,6 +201,10 @@ export default function SettingsScreen() {
   const [savingSalary, setSavingSalary] = useState(false);
   const [salaryError, setSalaryError] = useState<string | null>(null);
   const [startDateEdit, setStartDateEdit] = useState('');
+  const [raiseDate, setRaiseDate] = useState('');
+  const [raiseSalaryText, setRaiseSalaryText] = useState('');
+  const [raiseError, setRaiseError] = useState<string | null>(null);
+  const [savingRaise, setSavingRaise] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
@@ -293,14 +298,14 @@ export default function SettingsScreen() {
         ? Math.round((scheduleValue.currentShiftIndex * entries.length) / phaseCount) % entries.length
         : 0;
       const newCycle = {
-        id: cycle?.id ?? randomUUID(),
-        name: 'Vardiya duezenim',
+        id: randomUUID(),
+        name: 'Vardiya düzenim',
         timezone: 'Europe/Istanbul',
         anchorLocalDate: effectiveFrom,
         startIndex,
         entries,
       };
-      await saveShiftSchedule(database, allTemplates, newCycle, effectiveFrom);
+      await appendShiftCycleVersion(database, allTemplates, newCycle, effectiveFrom);
       await updateSettings(database, {
         workSchedule: scheduleValue.workSchedule,
         shiftPattern: scheduleValue.shiftPattern,
@@ -419,6 +424,21 @@ export default function SettingsScreen() {
           </GroupCard>
         ) : null}
 
+        {/* Zam */}
+        {appSettings && (
+          <>
+            <GroupLabel title="" theme={theme} />
+            <GroupCard theme={theme}>
+              <SettingsRow
+                theme={theme}
+                label="Zam geldi"
+                onPress={() => { setRaiseSalaryText(''); setRaiseDate(''); setRaiseError(null); setOpenSheet('raise'); }}
+                first last
+              />
+            </GroupCard>
+          </>
+        )}
+
         {/* Saatlik izin */}
         {appSettings && (
           <>
@@ -429,6 +449,37 @@ export default function SettingsScreen() {
                 label={appSettings.hourlyLeavePolicy === HOURLY_LEAVE_POLICY.OVERTIME_FIRST ? 'Önce mesaiden düşülsün' : 'Maaşımdan kesilsin'}
                 onPress={() => setOpenSheet('hourlyLeave')}
                 first last
+              />
+            </GroupCard>
+          </>
+        )}
+
+        {/* Mesai oranları */}
+        {appSettings && (
+          <>
+            <GroupLabel title="Mesai Oranları" theme={theme} />
+            <GroupCard theme={theme}>
+              <SettingsRow
+                theme={theme}
+                label="Hafta içi mesai oranı"
+                value={`%${(appSettings.weekdayExtraBp / 100).toFixed(0)}`}
+                onPress={() => setOpenSheet('overtime')}
+                first
+              />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
+                label="Pazar günü çalışma oranı"
+                value={`%${(appSettings.restDayExtraBp / 100).toFixed(0)}`}
+                onPress={() => setOpenSheet('overtime')}
+              />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
+                label="Tatil/özel gün mesai oranı"
+                value={`%${(appSettings.holidayExtraBp / 100).toFixed(0)}`}
+                onPress={() => setOpenSheet('overtime')}
+                last
               />
             </GroupCard>
           </>
@@ -601,6 +652,122 @@ export default function SettingsScreen() {
         </BottomSheet>
       )}
 
+      {/* Overtime rates BottomSheet */}
+      {appSettings && (
+        <BottomSheet visible={openSheet === 'overtime'} onClose={() => setOpenSheet(null)}>
+          <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.section, color: theme.ink, marginBottom: 12 }}>
+            Mesai Oranları
+          </Text>
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8 }}>
+            Hafta içi mesai oranı
+          </Text>
+          {([
+            { bp: 5000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 10000, label: '%100 (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
+            { bp: 2500, label: '%25 (1.25×)', description: 'Özel sözleşme oranı' },
+          ] as const).map((opt) => {
+            const selected = appSettings.weekdayExtraBp === opt.bp;
+            return (
+              <Pressable
+                key={`wd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { weekdayExtraBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
+            Pazar günü çalışma oranı
+          </Text>
+          {([
+            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu hafta tatili oranı' },
+            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+          ] as const).map((opt) => {
+            const selected = appSettings.restDayExtraBp === opt.bp;
+            return (
+              <Pressable
+                key={`rd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { restDayExtraBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
+            Tatil/özel gün mesai oranı
+          </Text>
+          {([
+            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
+            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
+          ] as const).map((opt) => {
+            const selected = appSettings.holidayExtraBp === opt.bp;
+            return (
+              <Pressable
+                key={`hd-${opt.bp}`}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={opt.label}
+                onPress={() => {
+                  void updateSettings(database, { holidayExtraBp: opt.bp }).then(() =>
+                    getSettings(database).then((s) => setAppSettings(s)),
+                  );
+                }}
+                style={{
+                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
+                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
+                  borderColor: selected ? theme.ink : theme.border,
+                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
+                }}
+              >
+                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
+                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+          <ActionButton label="Tamam" onPress={() => setOpenSheet(null)} style={{ marginTop: 8 }} />
+        </BottomSheet>
+      )}
+
       {/* Schedule BottomSheet */}
       <BottomSheet visible={openSheet === 'schedule'} onClose={() => {
         if (appSettings && scheduleValue) {
@@ -628,6 +795,47 @@ export default function SettingsScreen() {
             </View>
           </>
         ) : null}
+      </BottomSheet>
+
+      {/* Raise BottomSheet */}
+      <BottomSheet visible={openSheet === 'raise'} onClose={() => setOpenSheet(null)}>
+        <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.section, color: theme.ink, marginBottom: 12 }}>
+          Zam Geldi
+        </Text>
+        <MoneyField label="Yeni maaş" value={raiseSalaryText} onChangeText={setRaiseSalaryText} placeholder="Örn. 30.000" />
+        <DateTimePickerField
+          mode="date"
+          label="Geçerlilik tarihi"
+          value={raiseDate}
+          timezone="Europe/Istanbul"
+          maximumDate={new Date(new Date().getFullYear() + 1, 11, 31)}
+          onChange={setRaiseDate}
+          onError={setRaiseError}
+        />
+        {raiseError ? <Text accessibilityRole="alert" style={{ fontFamily: fonts.bold, color: theme.danger, fontSize: layout.type.caption, marginTop: 4 }}>{raiseError}</Text> : null}
+        <View style={{ gap: 10, marginTop: 12 }}>
+          <ActionButton
+            label={savingRaise ? 'Kaydediliyor…' : 'Kaydet'}
+            disabled={savingRaise}
+            onPress={async () => {
+              let salaryMinor: number;
+              try { salaryMinor = parseTryMinor(raiseSalaryText); } catch { setRaiseError('Maaş tutarı geçersiz.'); return; }
+              if (!raiseDate) { setRaiseError('Geçerlilik tarihi gerekli.'); return; }
+              setSavingRaise(true); setRaiseError(null);
+              try {
+                await upsertSalaryEntry(database, {
+                  id: randomUUID(),
+                  effectiveFrom: raiseDate,
+                  salaryMinor,
+                  createdAt: new Date().toISOString(),
+                });
+                setOpenSheet(null);
+              } catch (err) { setRaiseError(err instanceof Error ? err.message : 'Kaydedilemedi.'); }
+              finally { setSavingRaise(false); }
+            }}
+          />
+          <ActionButton label="Vazgeç" onPress={() => setOpenSheet(null)} variant="secondary" disabled={savingRaise} />
+        </View>
       </BottomSheet>
 
       {/* Reset confirmation modal */}

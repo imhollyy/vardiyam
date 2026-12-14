@@ -1,6 +1,7 @@
 import {
-  OVERTIME_MULTIPLIER_BP,
-  HOLIDAY_MULTIPLIER_BP,
+  OVERTIME_EXTRA_BP,
+  REST_DAY_EXTRA_BP,
+  HOLIDAY_EXTRA_BP,
   DAILY_STANDARD_MINUTES,
   HOURLY_RATE_DIVISOR,
   SGK_WORKER_RATE_BP,
@@ -12,11 +13,11 @@ import {
   NET_TO_GROSS_RATIO_BP,
   getIncomeTaxBrackets,
 } from '../../config/payroll.ts';
-import { shiftNominalMinutes } from '../../config/shifts.ts';
 import { calculateScheduledOvertime } from './overtime.ts';
 import { applyHourlyLeavePolicy } from './hourlyLeavePolicy.ts';
 import type { HourlyLeaveInput } from './hourlyLeavePolicy.ts';
-import { isOfficialHoliday } from '../../config/holidays.ts';
+import { isOfficialHoliday, getHoliday } from '../../config/holidays.ts';
+import { shiftNominalMinutes as shiftGrossMinutes } from '../../config/shifts.ts';
 import { getProjectedDay, type ShiftCycle, type ShiftTemplate } from '../shift-cycle/index.ts';
 import type {
   Settings,
@@ -31,8 +32,9 @@ import type {
   HourlyLeavePolicy,
 } from './types.ts';
 import { HOURLY_LEAVE_POLICY } from './types.ts';
+import { proRatedSalary, getSalarySlices, type SalaryHistoryEntry } from './salaryHistory.ts';
 
-export type { Settings, DayEntry, ExtraIncome, DerivedDay, DayStatus, MonthlyStatement, LeaveType, ExtraIncomeFrequency, AnnualLeaveResult, HourlyLeavePolicy };
+export type { Settings, DayEntry, ExtraIncome, DerivedDay, DayStatus, MonthlyStatement, LeaveType, ExtraIncomeFrequency, AnnualLeaveResult, HourlyLeavePolicy, SalaryHistoryEntry };
 export { HOURLY_LEAVE_POLICY };
 
 function dayOfWeek(localDate: string): number {
@@ -194,7 +196,13 @@ export function resolvePlannedTemplates(
       continue;
     }
     try {
-      const planned = getProjectedDay(best, templates, date);
+      const cycleTemplateIds = new Set(
+        best.entries
+          .filter((e): e is { kind: 'SHIFT'; templateId: string } => e.kind === 'SHIFT')
+          .map((e) => e.templateId),
+      );
+      const cycleTemplates = templates.filter((t) => cycleTemplateIds.has(t.id));
+      const planned = getProjectedDay(best, cycleTemplates, date);
       result.set(date, planned.kind === 'SHIFT' ? (planned.templateId ?? null) : null);
     } catch {
       result.set(date, null);
@@ -218,10 +226,37 @@ export function deriveDays(
     const holiday = isOfficialHoliday(localDate);
     const weekend = isWeekendDay(localDate, settings.workSchedule);
 
+    // Before employment start: entire day excluded from calculations
+    if (settings.startDate && localDate < settings.startDate) {
+      return {
+        localDate,
+        status: 'NOT_EMPLOYED' as DayStatus,
+        leaveType: null,
+        leaveHalfDay: false,
+        leaveHours: 0,
+        overtimeMinutes: 0,
+        lateEarlyMinutes: 0,
+        isHoliday: false,
+        isWeekend: weekend,
+        isRestDay: false,
+        shiftTemplateId: null,
+        shiftNominalMinutes: 0,
+        note: null,
+      };
+    }
+
+    // Pazar günü = dinlenme günü (tüm programlarda); tatil değil ve elle mesai/vardiya varsa ödenir
+    const isRestDay = dayOfWeek(localDate) === 0;
+
     let status: DayStatus;
     let leaveType: LeaveType | null = null;
     let leaveHalfDay = false;
     let leaveHours = 0;
+
+    // Resmî tatil veya pazar günü "çalışıldı" mı? shiftOverrideId veya elle mesai varsa evet.
+    const hasWorkEntry = !!(entry?.shiftOverrideId) || (entry?.overtimeMinutes ?? 0) > 0;
+    const holidayWorked = holiday && hasWorkEntry;
+    const restDayWorked = isRestDay && !holiday && hasWorkEntry;
 
     if (entry?.leaveType) {
       // HOURLY leave: day counts as worked (net reduced by leave hours)
@@ -230,9 +265,9 @@ export function deriveDays(
       leaveHalfDay = entry.leaveHalfDay;
       leaveHours = entry.leaveHours;
     } else if (holiday) {
-      status = 'HOLIDAY';
-      leaveType = 'HOLIDAY';
-    } else if (weekend) {
+      status = holidayWorked ? 'WORKED' : 'HOLIDAY';
+      if (!holidayWorked) leaveType = 'HOLIDAY';
+    } else if (weekend && !restDayWorked) {
       status = 'OFF';
     } else {
       status = 'WORKED';
@@ -241,13 +276,14 @@ export function deriveDays(
     const tplId = resolvedTemplates.get(localDate) ?? null;
     const tpl = tplId ? templateMap.get(tplId) : null;
     const nominalMin = tpl
-      ? shiftNominalMinutes(tpl.startLocalTime, tpl.endLocalTime)
+      ? shiftGrossMinutes(tpl.startLocalTime, tpl.endLocalTime)
       : 0;
 
-    // Full-day non-HOURLY leave and official holidays: ignore stored overtime/lateEarly
+    // Full-day non-HOURLY leave: ignore overtime/lateEarly. Tatil/pazar çalışıldıysa izin ver.
     const isFullDayNonHourlyLeave = leaveType !== null && leaveType !== 'HOURLY' && !leaveHalfDay;
-    const effectiveOvertimeMinutes = (isFullDayNonHourlyLeave || holiday) ? 0 : (entry?.overtimeMinutes ?? 0);
-    const effectiveLateEarlyMinutes = (isFullDayNonHourlyLeave || holiday) ? 0 : (entry?.lateEarlyMinutes ?? 0);
+    const isUnworkedHoliday = holiday && !holidayWorked;
+    const effectiveOvertimeMinutes = (isFullDayNonHourlyLeave || isUnworkedHoliday) ? 0 : (entry?.overtimeMinutes ?? 0);
+    const effectiveLateEarlyMinutes = (isFullDayNonHourlyLeave || isUnworkedHoliday) ? 0 : (entry?.lateEarlyMinutes ?? 0);
 
     return {
       localDate,
@@ -259,6 +295,7 @@ export function deriveDays(
       lateEarlyMinutes: effectiveLateEarlyMinutes,
       isHoliday: holiday,
       isWeekend: weekend,
+      isRestDay,
       shiftTemplateId: tplId,
       shiftNominalMinutes: nominalMin,
       note: entry?.note ?? null,
@@ -270,14 +307,50 @@ function applyBp(amount: number, rateBp: number): number {
   return Math.round(amount * rateBp / 10000);
 }
 
-export function calculateOvertime(totalOvertimeMinutes: number, monthlySalaryMinor: number): number {
+/**
+ * Hafta içi fazla mesai ücreti.
+ * extraBp: ek yüzde (5000 = %50 → toplam 1.5×). Ödeme: saat × saatlik × (1 + extra).
+ */
+export function calculateOvertime(
+  totalOvertimeMinutes: number,
+  monthlySalaryMinor: number,
+  extraBp: number = OVERTIME_EXTRA_BP,
+): number {
   const hourlyRate = Math.round(monthlySalaryMinor / HOURLY_RATE_DIVISOR);
   const hours = totalOvertimeMinutes / 60;
-  return applyBp(Math.round(hourlyRate * hours), OVERTIME_MULTIPLIER_BP);
+  return Math.round(hourlyRate * hours * (10000 + extraBp) / 10000);
 }
 
-export function calculateHolidayBonus(holidayWorkedDays: number, dailySalaryMinor: number): number {
-  return applyBp(dailySalaryMinor * holidayWorkedDays, HOLIDAY_MULTIPLIER_BP);
+/**
+ * Resmî tatilde çalışma ücreti.
+ * - plannedMinutes: planlı net vardiya saatleri (arife için yarıya indirilmiş). Maaş temel günü zaten öder; yalnızca extra ödenir.
+ * - manualMinutes: elle girilen mesai saatleri. Maaş kapsamaz; tam (1 + extra) ödenir.
+ * extraBp: ek yüzde (10000 = %100 → planlı: +1×, elle: toplam 2×).
+ */
+export function calculateHolidayBonus(
+  plannedMinutes: number,
+  manualMinutes: number,
+  monthlySalaryMinor: number,
+  extraBp: number = HOLIDAY_EXTRA_BP,
+): number {
+  const hourlyRate = Math.round(monthlySalaryMinor / HOURLY_RATE_DIVISOR);
+  const plannedPay = Math.round(hourlyRate * plannedMinutes / 60 * extraBp / 10000);
+  const manualPay = Math.round(hourlyRate * manualMinutes / 60 * (10000 + extraBp) / 10000);
+  return plannedPay + manualPay;
+}
+
+/**
+ * Pazar / dinlenme günü çalışma ücreti.
+ * Tüm saatler (planlı + elle) saatlik × (1 + extra) ile ödenir.
+ * extraBp: 10000 = %100 → toplam 2×.
+ */
+export function calculateRestDayBonus(
+  totalMinutes: number,
+  monthlySalaryMinor: number,
+  extraBp: number = REST_DAY_EXTRA_BP,
+): number {
+  const hourlyRate = Math.round(monthlySalaryMinor / HOURLY_RATE_DIVISOR);
+  return Math.round(hourlyRate * totalMinutes / 60 * (10000 + extraBp) / 10000);
 }
 
 function isLeaveDeducted(leaveType: LeaveType, deductOverride: boolean | null): boolean {
@@ -434,6 +507,7 @@ export function generateMonthlyStatement(
   cumulativeTaxableMinor: number = 0,
   templates: readonly ShiftTemplate[] = [],
   cycles: readonly ShiftCycle[] = [],
+  salaryHistory: SalaryHistoryEntry[] = [],
 ): MonthlyStatement {
   const { start, end } = getPayPeriod(year, month, settings.payday);
   const periodDates = enumerateDays(start, end);
@@ -441,7 +515,11 @@ export function generateMonthlyStatement(
 
   const totalDays = periodDates.length;
   const workedDays = days.filter((d) => d.status === 'WORKED').length;
-  const dailySalaryMinor = Math.round(settings.salaryMinor / 30);
+
+  // Use salary history for pro-rated salary when available; fall back to settings.salaryMinor
+  const effectiveSalaryMinor = salaryHistory.length > 0
+    ? proRatedSalary(start, end, salaryHistory, settings.startDate)
+    : settings.salaryMinor;
 
   // Expand to full Mon–Sun weeks so calculateScheduledOvertime groups correctly
   const expandedStart = mondayOfWeek(start);
@@ -455,7 +533,11 @@ export function generateMonthlyStatement(
   );
   const scheduledOvertimeMap = new Map(scheduledOvertimeByDay.map((o) => [o.localDate, o.scheduledOvertimeMinutes]));
 
-  const manualOvertimeMinutes = days.reduce((s, d) => s + d.overtimeMinutes, 0);
+  // Yalnızca hafta içi (non-rest, non-holiday) manuel mesai
+  const manualOvertimeMinutes = days.reduce((s, d) => {
+    if (d.isRestDay || d.isHoliday) return s;
+    return s + d.overtimeMinutes;
+  }, 0);
   const scheduledOvertimeMinutes = scheduledOvertimeByDay.reduce((s, o) => s + o.scheduledOvertimeMinutes, 0);
   const rawOvertimeMinutes = scheduledOvertimeMinutes + manualOvertimeMinutes;
 
@@ -478,23 +560,47 @@ export function generateMonthlyStatement(
 
   const totalOvertimeMinutes = hourlyLeaveResult.overtimeMinutes;
   const hourlyLeaveOffsetMinutes = hourlyLeaveResult.offsetFromOvertimeMinutes;
-  const hourlyRate = Math.round(settings.salaryMinor / HOURLY_RATE_DIVISOR);
+  const hourlyRate = Math.round(effectiveSalaryMinor / HOURLY_RATE_DIVISOR);
   const hourlyLeaveDeductionMinor = Math.round(hourlyRate * hourlyLeaveResult.baseDeductionMinutes / 60);
 
-  const overtimeMinor = calculateOvertime(totalOvertimeMinutes, settings.salaryMinor);
+  const overtimeMinor = calculateOvertime(totalOvertimeMinutes, effectiveSalaryMinor, settings.weekdayExtraBp);
 
-  const holidayWorkedDays = days.filter((d) => d.isHoliday && d.status === 'WORKED').length;
-  const holidayBonusMinor = calculateHolidayBonus(holidayWorkedDays, dailySalaryMinor);
+  // Pazar günü çalışması: planlı + elle saatler tamamı dinlenme günü oranıyla ödenir
+  const templateMapLocal = new Map(templates.map((t) => [t.id, t]));
+  let restDayWorkMinutes = 0;
+  for (const day of days) {
+    if (!day.isRestDay || day.status !== 'WORKED' || day.isHoliday) continue;
+    const tpl = day.shiftTemplateId ? templateMapLocal.get(day.shiftTemplateId) : null;
+    const netMin = tpl ? shiftGrossMinutes(tpl.startLocalTime, tpl.endLocalTime) - tpl.breakMinutes : 0;
+    restDayWorkMinutes += netMin + day.overtimeMinutes;
+  }
+  const restDayWorkMinor = calculateRestDayBonus(restDayWorkMinutes, effectiveSalaryMinor, settings.restDayExtraBp);
 
-  const baseDeductionMinor = calculateDeductions(days, dayEntries, settings.salaryMinor);
+  // Resmî tatil çalışması: planlı net dakika × extra (maaş temel günü zaten öder) + elle mesai × (1+extra)
+  let holidayPlannedMinutes = 0;
+  let holidayManualMinutes = 0;
+  for (const day of days) {
+    if (!day.isHoliday || day.status !== 'WORKED') continue;
+    const tpl = day.shiftTemplateId ? templateMapLocal.get(day.shiftTemplateId) : null;
+    const netMin = tpl ? shiftGrossMinutes(tpl.startLocalTime, tpl.endLocalTime) - tpl.breakMinutes : 0;
+    const h = getHoliday(day.localDate);
+    const plannedMin = h?.halfDay ? Math.round(netMin / 2) : netMin;
+    holidayPlannedMinutes += plannedMin;
+    holidayManualMinutes += day.overtimeMinutes;
+  }
+  const holidayWorkMinutes = holidayPlannedMinutes + holidayManualMinutes;
+  const holidayBonusMinor = calculateHolidayBonus(holidayPlannedMinutes, holidayManualMinutes, effectiveSalaryMinor, settings.holidayExtraBp);
+  const holidayWorkMinor = holidayBonusMinor;
+
+  const baseDeductionMinor = calculateDeductions(days, dayEntries, effectiveSalaryMinor);
   const deductionMinor = baseDeductionMinor + hourlyLeaveDeductionMinor;
   const extraIncomeMinor = calculateExtraIncome(extraIncomes, start, end);
 
-  const grossMinor = settings.salaryMinor + overtimeMinor + holidayBonusMinor
+  const grossMinor = effectiveSalaryMinor + overtimeMinor + restDayWorkMinor + holidayBonusMinor
     - deductionMinor + extraIncomeMinor;
 
   const besDeductionMinor = settings.besEnabled
-    ? calculateBes(settings.salaryMinor, settings.besRateBp, settings.salaryType)
+    ? calculateBes(effectiveSalaryMinor, settings.besRateBp, settings.salaryType)
     : 0;
 
   let sgkWorkerMinor = 0;
@@ -513,11 +619,32 @@ export function generateMonthlyStatement(
   const netMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor
     - incomeTaxMinor - stampTaxMinor - besDeductionMinor;
 
+  const salarySlices = salaryHistory.length > 1
+    ? getSalarySlices(start, end, salaryHistory)
+    : undefined;
+
+  // Note shown in earnings screen when employment started within this period
+  let startDateNote: string | undefined;
+  if (settings.startDate && settings.startDate > start && settings.startDate <= end) {
+    const MS_DAY = 86400000;
+    const startMs = new Date(...(start.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const endMs = new Date(...(end.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const empMs = new Date(...(settings.startDate.split('-').map(Number) as [number, number, number]).map((v, i) => i === 1 ? v - 1 : v) as [number, number, number]).getTime();
+    const totalD = Math.round((endMs - startMs) / MS_DAY) + 1;
+    const empDays = Math.round((endMs - empMs) / MS_DAY) + 1;
+    const [, empMonth, empDay] = settings.startDate.split('-').map(Number) as [number, number, number];
+    const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+    const MONTH_SUFFIX = ["'ta", "'ta", "'ta", "'da", "'ta", "'da", "'da", "'ta", "'de", "'de", "'da", "'ta"];
+    const monthName = MONTHS_TR[empMonth - 1]!;
+    const suffix = MONTH_SUFFIX[empMonth - 1]!;
+    startDateNote = `${empDay} ${monthName}${suffix} başladın · ${empDays}/${totalD} gün`;
+  }
+
   return {
     periodStart: start,
     periodEnd: end,
     salaryType: settings.salaryType,
-    baseSalaryMinor: settings.salaryMinor,
+    baseSalaryMinor: effectiveSalaryMinor,
     workedDays,
     totalDays,
     scheduledOvertimeMinutes,
@@ -525,6 +652,10 @@ export function generateMonthlyStatement(
     overtimeMinutes: totalOvertimeMinutes,
     overtimeMinor,
     holidayBonusMinor,
+    restDayWorkMinutes,
+    restDayWorkMinor,
+    holidayWorkMinutes,
+    holidayWorkMinor,
     deductionMinor,
     extraIncomeMinor,
     besDeductionMinor,
@@ -536,5 +667,7 @@ export function generateMonthlyStatement(
     netMinor,
     hourlyLeaveOffsetMinutes,
     hourlyLeaveDeductionMinor,
+    salarySlices,
+    startDateNote,
   };
 }

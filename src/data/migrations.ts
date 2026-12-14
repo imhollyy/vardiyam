@@ -217,6 +217,80 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE settings ADD COLUMN hourly_leave_policy TEXT NOT NULL DEFAULT 'BASE_PAY' CHECK (hourly_leave_policy IN ('OVERTIME_FIRST','BASE_PAY'));
     `,
   },
+  {
+    version: 105,
+    // If a user has exactly one shift_cycle row and its effective_from is in the future
+    // relative to the earliest known day_entries date (or simply > '2000-01-01' anchor
+    // heuristic), reset it to the Monday of the cycle's anchor_local_date.
+    // This fixes users whose only cycle row had effective_from overwritten by the old
+    // updateShiftCycle bug.
+    sql: `
+      UPDATE shift_cycles
+      SET effective_from = anchor_local_date
+      WHERE (SELECT COUNT(*) FROM shift_cycles) = 1
+        AND effective_from > anchor_local_date;
+    `,
+  },
+  {
+    version: 106,
+    // Backfill color_token for shift_templates that have NULL or empty value.
+    // Heuristic: infer from the shift code (G/S=day, A=evening, GC=night) or start time.
+    sql: `
+      UPDATE shift_templates
+      SET color_token = CASE
+        WHEN UPPER(code) = 'GC' THEN 'night'
+        WHEN UPPER(code) = 'A'  THEN 'evening'
+        WHEN UPPER(code) IN ('G','S') THEN 'day'
+        WHEN CAST(substr(start_local_time, 1, 2) AS INTEGER) >= 5
+          AND CAST(substr(start_local_time, 1, 2) AS INTEGER) < 13 THEN 'day'
+        WHEN CAST(substr(start_local_time, 1, 2) AS INTEGER) >= 13
+          AND CAST(substr(start_local_time, 1, 2) AS INTEGER) < 20 THEN 'evening'
+        ELSE 'night'
+      END
+      WHERE color_token IS NULL OR trim(color_token) = '';
+    `,
+  },
+  {
+    version: 107,
+    sql: `
+      CREATE TABLE salary_history (
+        id TEXT PRIMARY KEY NOT NULL CHECK (length(trim(id)) > 0),
+        effective_from TEXT NOT NULL CHECK (${canonicalLocalDateCheck('effective_from')}),
+        salary_minor INTEGER NOT NULL CHECK (salary_minor > 0),
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now')),
+        UNIQUE (effective_from)
+      );
+
+      -- Seed from current settings.salary_minor so history is never empty
+      INSERT OR IGNORE INTO salary_history (id, effective_from, salary_minor)
+      SELECT lower(hex(randomblob(4))) || '-' || lower(hex(randomblob(2))) || '-4' ||
+             substr(lower(hex(randomblob(2))),2) || '-' ||
+             substr('89ab', abs(random()) % 4 + 1, 1) ||
+             substr(lower(hex(randomblob(2))),2) || '-' ||
+             lower(hex(randomblob(6))),
+             COALESCE(start_date, '2020-01-01'),
+             salary_minor
+      FROM settings
+      WHERE salary_minor > 0;
+    `,
+  },
+  {
+    version: 108,
+    sql: `
+      ALTER TABLE settings ADD COLUMN weekday_overtime_rate_bp INTEGER NOT NULL DEFAULT 15000;
+      ALTER TABLE settings ADD COLUMN holiday_overtime_rate_bp  INTEGER NOT NULL DEFAULT 20000;
+    `,
+  },
+  {
+    version: 109,
+    sql: `
+      ALTER TABLE settings ADD COLUMN weekday_extra_bp INTEGER NOT NULL DEFAULT 5000;
+      ALTER TABLE settings ADD COLUMN rest_day_extra_bp INTEGER NOT NULL DEFAULT 10000;
+      ALTER TABLE settings ADD COLUMN holiday_extra_bp INTEGER NOT NULL DEFAULT 10000;
+      UPDATE settings SET weekday_extra_bp = MAX(0, weekday_overtime_rate_bp - 10000);
+      UPDATE settings SET holiday_extra_bp = 10000;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

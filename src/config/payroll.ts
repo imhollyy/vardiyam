@@ -4,7 +4,16 @@ export const WEEKLY_STANDARD_MINUTES = WEEKLY_STANDARD_HOURS * 60;
 export const DAILY_STANDARD_MINUTES = DAILY_STANDARD_HOURS * 60;
 export const HOURLY_RATE_DIVISOR = 225;
 
+/** Hafta içi fazla mesai ek yüzdesi (bp). 5000 = %50 extra → toplam 1.5× saatlik. */
+export const OVERTIME_EXTRA_BP = 5000;
+/** Pazar / dinlenme günü ek yüzdesi (bp). 10000 = %100 extra → toplam 2× saatlik. */
+export const REST_DAY_EXTRA_BP = 10000;
+/** Resmî tatil çalışma ek yüzdesi (bp). 10000 = %100 extra. Planlı: +1×; elle mesai: toplam 2×. */
+export const HOLIDAY_EXTRA_BP = 10000;
+
+/** @deprecated Geriye dönük uyumluluk; OVERTIME_EXTRA_BP kullan. */
 export const OVERTIME_MULTIPLIER_BP = 15000;
+/** @deprecated Geriye dönük uyumluluk; HOLIDAY_EXTRA_BP kullan. */
 export const HOLIDAY_MULTIPLIER_BP = 20000;
 
 export type LeaveTypeConfig = {

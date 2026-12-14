@@ -14,6 +14,11 @@ type SettingsRow = {
   start_date: string | null;
   setup_completed: number;
   hourly_leave_policy: string | null;
+  weekday_overtime_rate_bp: number | null;
+  holiday_overtime_rate_bp: number | null;
+  weekday_extra_bp: number | null;
+  rest_day_extra_bp: number | null;
+  holiday_extra_bp: number | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -31,6 +36,9 @@ function rowToSettings(row: SettingsRow): Settings {
     startDate: row.start_date,
     setupCompleted: row.setup_completed === 1,
     hourlyLeavePolicy,
+    weekdayExtraBp: row.weekday_extra_bp ?? Math.max(0, (row.weekday_overtime_rate_bp ?? 15000) - 10000),
+    restDayExtraBp: row.rest_day_extra_bp ?? 10000,
+    holidayExtraBp: row.holiday_extra_bp ?? 10000,
   };
 }
 
@@ -54,6 +62,9 @@ export async function updateSettings(database: SQLiteDatabase, patch: Partial<Se
   if (patch.startDate !== undefined) { sets.push('start_date = ?'); values.push(patch.startDate); }
   if (patch.setupCompleted !== undefined) { sets.push('setup_completed = ?'); values.push(patch.setupCompleted ? 1 : 0); }
   if (patch.hourlyLeavePolicy !== undefined) { sets.push('hourly_leave_policy = ?'); values.push(patch.hourlyLeavePolicy); }
+  if (patch.weekdayExtraBp !== undefined) { sets.push('weekday_extra_bp = ?'); values.push(patch.weekdayExtraBp); }
+  if (patch.restDayExtraBp !== undefined) { sets.push('rest_day_extra_bp = ?'); values.push(patch.restDayExtraBp); }
+  if (patch.holidayExtraBp !== undefined) { sets.push('holiday_extra_bp = ?'); values.push(patch.holidayExtraBp); }
 
   if (sets.length === 0) return;
   await database.runAsync(`UPDATE settings SET ${sets.join(', ')} WHERE id = 1;`, values as (string | number | null)[]);
