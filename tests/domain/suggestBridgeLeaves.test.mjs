@@ -141,7 +141,7 @@ test('yetersiz izin insufficientLeave = true', () => {
   }
 });
 
-test('verimlilik azalan sıraya göre sıralanır', () => {
+test('önce uzun blok, eşit uzunlukta az izin önce sıralanır', () => {
   const suggestions = suggestBridgeLeaves({
     year: 2027,
     holidays: OFFICIAL_HOLIDAYS,
@@ -151,11 +151,42 @@ test('verimlilik azalan sıraya göre sıralanır', () => {
   });
 
   for (let i = 1; i < suggestions.length; i++) {
-    assert.ok(
-      suggestions[i - 1].efficiency >= suggestions[i].efficiency,
-      `${i - 1}. öneri verimliliği ${i}. öneri verimliliğinden az olamaz`,
-    );
+    const prev = suggestions[i - 1];
+    const cur = suggestions[i];
+    if (prev.totalDays === cur.totalDays) {
+      assert.ok(
+        prev.leaveDaysCount <= cur.leaveDaysCount,
+        `eşit totalDays'de ${i - 1}. öneri izin (${prev.leaveDaysCount}) sonrakinden (${cur.leaveDaysCount}) az olmalı`,
+      );
+    } else {
+      assert.ok(
+        prev.totalDays > cur.totalDays,
+        `${i - 1}. öneri totalDays (${prev.totalDays}) sonrakinden (${cur.totalDays}) büyük olmalı`,
+      );
+    }
   }
+});
+
+test('2027 Ramazan ikili köprü: 6–14 Mart, 9 gün, 1.5 izin — suggestions[0] olmalı', () => {
+  // 06–07 Mart = Sat–Sun (sol hafta sonu)
+  // 08 Mart = Mon (arife ½ gün → 0.5 izin günü)
+  // 09–11 Mart = Ramazan Bayramı (Tue–Thu, resmi tatil)
+  // 12 Mart = Fri (çalışma günü → 1 izin günü)
+  // 13–14 Mart = Sat–Sun (sağ hafta sonu)
+  const suggestions = suggestBridgeLeaves({
+    year: 2027,
+    holidays: OFFICIAL_HOLIDAYS,
+    workSchedule: 'MON_FRI',
+    today: '2027-01-01',
+    remainingAnnualLeaveDays: 14,
+  });
+
+  assert.ok(suggestions.length > 0, 'öneri üretilmeli');
+  assert.equal(suggestions[0].startDate, '2027-03-06', 'birinci öneri 6 Mart başlamalı');
+  assert.equal(suggestions[0].endDate, '2027-03-14', 'birinci öneri 14 Mart bitmeli');
+  assert.equal(suggestions[0].leaveDaysCount, 1.5, '1.5 izin günü (0.5 arife + 1 Cuma)');
+  assert.equal(suggestions[0].totalDays, 9, '9 takvim günü');
+  assert.deepEqual(suggestions[0].bridgeDays, ['2027-03-08', '2027-03-12'], 'köprü günleri: arife + Cuma');
 });
 
 test('2026 Kurban Bayramı arifesi Çarşamba — köprü önerisi var', () => {

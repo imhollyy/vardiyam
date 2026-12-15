@@ -4,20 +4,47 @@
 
 ## CURRENT STATE
 
-- **Tarih:** 2026-12-12
-- **Proje:** Vardiyam (ürün adı bazı eski kayıtlarda Mesai Pusulası)
-- **Aktif branch:** `feat/tur-3`
-- **HEAD:** `227360025f012660e481216a1aa5a761d8618688` — `fix: setup start date step uses DateTimePickerField instead of TextInput` (2026-11-25)
-- **Remote karşılaştırması:** `origin/feat/tur-3` `c130afc` üzerinde; yerel HEAD remote'dan 1 commit ileride. Güncel PR/CI durumu bu incelemede doğrulanamadı.
-- **Çalışma ağacı:** Kullanıcı değişiklikleri korunuyor: `app.json`, `expo-env.d.ts` değişmiş; `eas.json` ekli. Bu dosyalar bu dokümantasyon görevinde değiştirilmedi.
-- **Gerçek durum:** Tur 3 ve Tur 4 Aşama 1–2 kodu mevcut. Otomatik kontroller HEAD `2273600` için bu oturumda çalıştırılmadı. `7dec1dd` commit açıklamasında 420/420 test, typecheck ve lint sonucu tarihî kanıt olarak kayıtlı; cihaz kabulü yapılmış sayılmaz.
-- **Cihaz kabulü:** Tur 3/4 için gerçek telefon testi, ekran görüntüsü, küçük ekran/büyük yazı ve VoiceOver/TalkBack doğrulaması mevcut kanıtlarla **NOT RUN**.
-- **Açık uyumsuzluk:** Günlük ve görev belgeleri 24 Kasım'da kalmış; checkout'taki Tur 3/4 commitleri ve UI davranışlarıyla eşleşmiyordu. Bu kayıtlar `docs/tasks/TUR-3-4.md` içinde kanıt/kabul tablosuyla uzlaştırıldı.
-- **Önemli uyarı:** Public repoya gerçek ücret/kişisel veri konmaz. `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
+- **Tarih:** 2026-12-16
+- **Proje:** Vardiyam
+- **Aktif branch:** `feat/tur-6`
+- **HEAD:** `d37dc16` — `feat(payroll): Tur 7c - asgari ücret muafiyeti, giydirilmiş brüt, Tazminat kartı yeniden tasarımı`
+- **Remote:** push gerekiyor.
+- **Çalışma ağacı:** Temiz (expo-err.txt/expo-out.txt untracked, önemsiz).
+- **Doğrulama:** tsc PASS · payroll tests 69/69 PASS · severance tests PASS · expo-doctor NOT RUN.
+- **Cihaz kabulü:** NOT RUN.
+- **Önemli uyarı:** `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
 
 ## NEXT ACTION
 
-Android telefonda aşağıdaki ilk kurulum/yeniden açılış senaryosunu izole Expo Go test profiliyle uygula; Expo Go’da daha önce Vardiyam verisi kullanılmış ve korunması gerekiyorsa açma. Vardiya kapsamındaki gelecek hafta/iki hafta aynı shift boşluklarını PASS sayma.
+`git push origin feat/tur-6` ile remote'u güncelle, ardından GitHub web arayüzünde `feat/tur-6` → `main` PR aç. Tur 7, 7b, 7c tamamlandı.
+
+### 2026-12-16 — Tur 7c — DONE
+
+- Branch: `feat/tur-6`. Commit `d37dc16`.
+- §A4: `computeNetFromGross()` export edildi; `generateMonthlyStatement` GROSS bloğu min ücret muafiyeti ile güncellendi. mwMatrah × (ay-1) kümülatifiyle gvExemption, min(gross,mw) ile stampExemption uygulandı. 69/69 test PASS (A4-1÷4 dahil).
+- §B2b: `grossFromNet` artık `computeNetFromGross`'a devrediyor (muafiyet-bilinçli). `approximateGross` tipi `boolean`'a dönüştürüldü.
+- §B3: `analysis.tsx`'de `getAllExtraIncomes` + `getSalaryHistory` yüklendi; giydirilmiş brüt = salaryOn(exitDate) + monthly extras; NET maaşta `grossFromNet(exitYear, exitMonth)`.
+- §B5: `cumulativeTaxableForSep` state ile `calculateSeparation`'a iletildi. J testi PASS (cumul 380k → ihbar GV 13.720 TL).
+- §C1: Tazminat kartı yeniden tasarlandı: DateTimePickerField çıkış tarihi, itemize kıdem/ihbar tablosu (brüt/damga/net + brüt/GV/damga/net), soluk "Bu senaryoda ödenmez", açıklama satırı, senaryo notları, kalan süre progress bar bloğu, startDate yoksa mesaj.
+- Doğrulama: tsc PASS | payroll 69/69 PASS | severance PASS | cihaz NOT RUN.
+
+### 2026-12-15 — Tur 7b — DONE
+
+- Branch: `feat/tur-6`. Commit `0a878cb` push edildi.
+- A1: `STAMP_TAX_RATE_PPM=7590` + `applyPpm()` eklendi; `index.ts` ve `severance.ts` güncellendi (10× hata düzeltildi).
+- A2: 2026 gelir vergisi dilimleri `INCOME_TAX_BRACKETS` tablosuna eklendi; `getIncomeTaxBracketsMeta()` eklendi.
+- A3 (kısmi): `MonthlyStatement` tipine `incomeTaxExemptionMinor?` ve `stampTaxExemptionMinor?` alanları eklendi; `MIN_WAGE_GROSS_MINOR` ve `getMinWageGross()` config'e eklendi. `generateMonthlyStatement`'ta muafiyet mantığı uygulanmadı (bir sonraki tura bırakıldı).
+- B1: `SeparationResult` yeniden yapılandırıldı: `severance/{gross,stamp,net}`, `notice/{days,gross,incomeTax,stamp,net}`, `totalNet`, `ceiling`.
+- B2: 4 seçenek: `EMPLOYER_NO_NOTICE`, `EMPLOYER_WITH_NOTICE`, `ENTITLED_EXIT`, `RESIGN`.
+- B5: `cumulativeTaxableMinor` parametresi eklendi (varsayılan 0).
+- B6: `noticeDays(dur: ServiceDuration)` takvim ayı bazında (<6/18/36 ay).
+- B7: 2026 H2 kıdem tavanı `provisional:true` kaldırıldı.
+- B8: `nextSeveranceMilestone` `remainingMonths`/`remainingDaysInMonth` eklendi.
+- C2: Tazminat bilgi butonu `help-circle-outline` (44×44 touch), yasal metin güncellendi.
+- C3: `accessibilityLabel` ve görünen metin "gun" → "gün" düzeltildi.
+- C4: "Resmî tatiller" chipi başlık satırından ayrı satıra taşındı; tatil sayısı rozeti eklendi; `accessibilityLabel="Resmî tatiller ve köprü önerileri"`.
+- Doğrulama: tsc PASS · 469/469 PASS · expo-doctor 19/20.
+- Eksik (bir sonraki tura): A3 `generateMonthlyStatement` muafiyet uygulama, A4 test ekstra testleri, B3 giydirilmiş brüt, B4 gelişmiş grossFromNet.
 
 ### 2026-12-12 — Durum uzlaştırması (yalnız dokümantasyon)
 

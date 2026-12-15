@@ -188,9 +188,55 @@ export function suggestBridgeLeaves(params: {
       });
     }
 
+    // Double-gap: when right block contains a holiday, check if there's
+    // another working-day gap after it that connects to a further free block.
+    if (rightHasHoliday) {
+      let rgCur = addDays(rightEnd, 1);
+      const rightGapDays: string[] = [];
+      while (rgCur <= scanEnd && !isFreeDay(rgCur, workSchedule, holidaySet, halfDaySet)) {
+        rightGapDays.push(rgCur);
+        rgCur = addDays(rgCur, 1);
+      }
+      if (rightGapDays.length > 0 && rgCur <= scanEnd) {
+        const rgEffective = rightGapDays.reduce((s, d) => s + (halfDaySet.has(d) ? 0.5 : 1), 0);
+        const combinedLeaveDays = leaveDaysCount + rgEffective;
+        if (rgEffective <= 3.5 && combinedLeaveDays <= 4) {
+          let newRightEnd = rgCur;
+          for (;;) {
+            const next = addDays(newRightEnd, 1);
+            if (next <= scanEnd && isFreeDay(next, workSchedule, holidaySet, halfDaySet)) {
+              newRightEnd = next;
+            } else {
+              break;
+            }
+          }
+          const combinedBlockEnd = newRightEnd;
+          if (combinedBlockEnd >= today && combinedBlockEnd >= yearStart && blockStart <= yearEnd) {
+            const combinedKey = `${blockStart}:${combinedBlockEnd}`;
+            if (!seen.has(combinedKey)) {
+              seen.add(combinedKey);
+              const combinedTotalDays = dayDiff(blockStart, combinedBlockEnd) + 1;
+              const combinedEfficiency = combinedLeaveDays > 0 ? combinedTotalDays / combinedLeaveDays : 0;
+              suggestions.push({
+                bridgeDays: [...gapDays, ...rightGapDays],
+                leaveDaysCount: combinedLeaveDays,
+                startDate: blockStart,
+                endDate: combinedBlockEnd,
+                totalDays: combinedTotalDays,
+                efficiency: combinedEfficiency,
+                insufficientLeave: combinedLeaveDays > remainingAnnualLeaveDays,
+              });
+            }
+          }
+        }
+      }
+    }
+
     cur = gapCur;
   }
 
-  // Most efficient first
-  return suggestions.sort((a, b) => b.efficiency - a.efficiency);
+  // Longest block first; for equal length, fewest leave days first
+  return suggestions.sort((a, b) =>
+    b.totalDays !== a.totalDays ? b.totalDays - a.totalDays : a.leaveDaysCount - b.leaveDaysCount,
+  );
 }
