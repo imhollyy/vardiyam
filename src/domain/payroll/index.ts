@@ -13,6 +13,7 @@ import {
   SEVERANCE_CEILING_MINOR,
   NET_TO_GROSS_RATIO_BP,
   getIncomeTaxBrackets,
+  getMinWageGross,
 } from '../../config/payroll.ts';
 import { calculateScheduledOvertime } from './overtime.ts';
 import { applyHourlyLeavePolicy } from './hourlyLeavePolicy.ts';
@@ -472,6 +473,42 @@ export function calculateIncomeTax(
   return tax;
 }
 
+export function computeNetFromGross(
+  grossMinor: number,
+  year: number,
+  month: number,
+  cumulativeTaxableMinor: number,
+): {
+  sgkWorkerMinor: number;
+  unemploymentWorkerMinor: number;
+  incomeTaxMinor: number;
+  stampTaxMinor: number;
+  incomeTaxExemptionMinor: number;
+  stampTaxExemptionMinor: number;
+  netMinor: number;
+} {
+  const sgkWorkerMinor = applyBp(grossMinor, SGK_WORKER_RATE_BP);
+  const unemploymentWorkerMinor = applyBp(grossMinor, UNEMPLOYMENT_WORKER_RATE_BP);
+  const taxableMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor;
+
+  const mw = getMinWageGross(year);
+  const mwSgk = applyBp(mw, SGK_WORKER_RATE_BP);
+  const mwUnemp = applyBp(mw, UNEMPLOYMENT_WORKER_RATE_BP);
+  const mwMatrah = mw - mwSgk - mwUnemp;
+  const incomeTaxExemptionMinor = calculateIncomeTax(mwMatrah, mwMatrah * (month - 1), year);
+
+  const rawIncomeTax = calculateIncomeTax(taxableMinor, cumulativeTaxableMinor, year);
+  const incomeTaxMinor = Math.max(0, rawIncomeTax - incomeTaxExemptionMinor);
+
+  const rawStampTax = applyPpm(grossMinor, STAMP_TAX_RATE_PPM);
+  const stampTaxExemptionMinor = applyPpm(Math.min(grossMinor, mw), STAMP_TAX_RATE_PPM);
+  const stampTaxMinor = Math.max(0, rawStampTax - stampTaxExemptionMinor);
+
+  const netMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor - incomeTaxMinor - stampTaxMinor;
+
+  return { sgkWorkerMinor, unemploymentWorkerMinor, incomeTaxMinor, stampTaxMinor, incomeTaxExemptionMinor, stampTaxExemptionMinor, netMinor };
+}
+
 export function calculateAnnualLeave(
   startDate: string,
   today: string,
@@ -608,13 +645,17 @@ export function generateMonthlyStatement(
   let unemploymentWorkerMinor = 0;
   let incomeTaxMinor = 0;
   let stampTaxMinor = 0;
+  let incomeTaxExemptionMinor = 0;
+  let stampTaxExemptionMinor = 0;
 
   if (settings.salaryType === 'GROSS') {
-    sgkWorkerMinor = applyBp(grossMinor, SGK_WORKER_RATE_BP);
-    unemploymentWorkerMinor = applyBp(grossMinor, UNEMPLOYMENT_WORKER_RATE_BP);
-    const taxableMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor;
-    incomeTaxMinor = calculateIncomeTax(taxableMinor, cumulativeTaxableMinor, year);
-    stampTaxMinor = applyPpm(grossMinor, STAMP_TAX_RATE_PPM);
+    const taxes = computeNetFromGross(grossMinor, year, month, cumulativeTaxableMinor);
+    sgkWorkerMinor = taxes.sgkWorkerMinor;
+    unemploymentWorkerMinor = taxes.unemploymentWorkerMinor;
+    incomeTaxMinor = taxes.incomeTaxMinor;
+    stampTaxMinor = taxes.stampTaxMinor;
+    incomeTaxExemptionMinor = taxes.incomeTaxExemptionMinor;
+    stampTaxExemptionMinor = taxes.stampTaxExemptionMinor;
   }
 
   const netMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor
@@ -665,6 +706,8 @@ export function generateMonthlyStatement(
     unemploymentWorkerMinor,
     stampTaxMinor,
     incomeTaxMinor,
+    incomeTaxExemptionMinor,
+    stampTaxExemptionMinor,
     netMinor,
     hourlyLeaveOffsetMinutes,
     hourlyLeaveDeductionMinor,

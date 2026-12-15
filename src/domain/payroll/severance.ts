@@ -1,11 +1,10 @@
 import {
   STAMP_TAX_RATE_PPM,
   applyPpm,
-  SGK_WORKER_RATE_BP,
-  UNEMPLOYMENT_WORKER_RATE_BP,
   getSeveranceCeiling,
   getIncomeTaxBrackets,
 } from '../../config/payroll.ts';
+import { computeNetFromGross } from './index.ts';
 
 export type SeparationType = 'EMPLOYER_NO_NOTICE' | 'EMPLOYER_WITH_NOTICE' | 'ENTITLED_EXIT' | 'RESIGN';
 
@@ -23,6 +22,8 @@ export type SeparationInput = {
   separationType: SeparationType;
   /** Yıl içi birikimli vergi matrahı (gelir vergisi hesabı için). Varsayılan: 0 (Ocak muadili). */
   cumulativeTaxableMinor?: number;
+  /** Brüt, NET maaştan hesaplandıysa true */
+  isApproximateGross?: boolean;
 };
 
 export type SeparationResult = {
@@ -31,7 +32,8 @@ export type SeparationResult = {
   totalNet: number;
   baseMonthlyMinor: number;
   ceiling: { minor: number; from: string; to: string; provisional: boolean };
-  approximateGross: number;
+  /** true when input was NET salary and gross was estimated */
+  approximateGross: boolean;
   ceilingApplied: boolean;
   serviceDuration: ServiceDuration;
 };
@@ -80,28 +82,12 @@ export function noticeDays(dur: ServiceDuration): number {
   return 56;
 }
 
-export function grossFromNet(netMinor: number, year: number): number {
+export function grossFromNet(netMinor: number, year: number, month: number = 1): number {
   let lo = netMinor;
   let hi = netMinor * 3;
   for (let i = 0; i < 60; i++) {
     const mid = Math.round((lo + hi) / 2);
-    const sgk = applyBp(mid, SGK_WORKER_RATE_BP);
-    const unemp = applyBp(mid, UNEMPLOYMENT_WORKER_RATE_BP);
-    const taxable = mid - sgk - unemp;
-    const brackets = getIncomeTaxBrackets(year);
-    let incomeTax = 0;
-    let remaining = taxable;
-    let cumul = 0;
-    for (const br of brackets) {
-      if (remaining <= 0) break;
-      const space = Math.max(0, br.upperLimitMinor - cumul);
-      const portion = Math.min(remaining, space);
-      incomeTax += applyBp(portion, br.rateBp);
-      remaining -= portion;
-      cumul += portion;
-    }
-    const stamp = applyPpm(mid, STAMP_TAX_RATE_PPM);
-    const net = mid - sgk - unemp - incomeTax - stamp;
+    const { netMinor: net } = computeNetFromGross(mid, year, month, 0);
     if (Math.abs(net - netMinor) <= 1) return mid;
     if (net < netMinor) lo = mid + 1;
     else hi = mid - 1;
@@ -126,7 +112,7 @@ function calcIncomeTaxWithCumul(taxableMinor: number, cumulativeMinor: number, y
 }
 
 export function calculateSeparation(input: SeparationInput): SeparationResult {
-  const { startDate, exitDate, grossMonthlyMinor, separationType, cumulativeTaxableMinor = 0 } = input;
+  const { startDate, exitDate, grossMonthlyMinor, separationType, cumulativeTaxableMinor = 0, isApproximateGross = false } = input;
   const duration = serviceDuration(startDate, exitDate);
   const ceiling = getSeveranceCeiling(exitDate);
   const cappedMonthly = Math.min(grossMonthlyMinor, ceiling.minor);
@@ -162,7 +148,7 @@ export function calculateSeparation(input: SeparationInput): SeparationResult {
     totalNet: sevNet + notNet,
     baseMonthlyMinor: grossMonthlyMinor,
     ceiling: { minor: ceiling.minor, from: ceiling.from, to: ceiling.to, provisional: ceiling.provisional },
-    approximateGross: grossMonthlyMinor,
+    approximateGross: isApproximateGross,
     ceilingApplied,
     serviceDuration: duration,
   };

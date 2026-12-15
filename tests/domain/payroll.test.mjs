@@ -395,7 +395,8 @@ test('generateMonthlyStatement: NET mode has zero tax and SGK', () => {
 });
 
 test('generateMonthlyStatement: GROSS mode applies tax and SGK', () => {
-  const settings = { ...BASE_SETTINGS, payday: 'LAST' };
+  // 50.000 TL, 2025 asgari ücretinin (26.005,50 TL) üzerinde → tüm vergiler > 0
+  const settings = { ...BASE_SETTINGS, salaryMinor: 5_000_000, payday: 'LAST' };
   const stmt = generateMonthlyStatement(settings, new Map(), [], 2025, 3);
   assert.ok(stmt.sgkWorkerMinor > 0);
   assert.ok(stmt.incomeTaxMinor > 0);
@@ -604,4 +605,39 @@ test('Hafta içi %25 ek oranı ile 120 dk mesai', () => {
   const expected = Math.round(HOURLY_30K * 2 * 12500 / 10000);
   assert.equal(stmt.manualOvertimeMinutes, 120);
   assert.equal(stmt.overtimeMinor, expected);
+});
+
+// --- A4: Asgari ücret muafiyeti ---
+
+test('A4-1: Oc 2026, brüt 50.000 TL → GV=216.367, damga=12.880, net=4.020.753', () => {
+  const settings = { ...BASE_SETTINGS, salaryMinor: 5_000_000, payday: 'LAST' };
+  const stmt = generateMonthlyStatement(settings, new Map(), [], 2026, 1);
+  assert.equal(stmt.incomeTaxMinor, 216_367);
+  assert.equal(stmt.stampTaxMinor, 12_880);
+  assert.equal(stmt.netMinor, 4_020_753);
+});
+
+test('A4-2: Oc 2026, asgari ücret 33.030 TL → GV=0, damga=0, net=2.807.550', () => {
+  const settings = { ...BASE_SETTINGS, salaryMinor: 3_303_000, payday: 'LAST' };
+  const stmt = generateMonthlyStatement(settings, new Map(), [], 2026, 1);
+  assert.equal(stmt.incomeTaxMinor, 0);
+  assert.equal(stmt.stampTaxMinor, 0);
+  assert.equal(stmt.netMinor, 2_807_550);
+});
+
+test('A4-3: Tem 2026, asgari ücret, kümülatif=16.845.300 → GV=0, damga=0, net=2.807.550', () => {
+  const settings = { ...BASE_SETTINGS, salaryMinor: 3_303_000, payday: 'LAST' };
+  // 6 aylık kümülatif matrah: 6 × 2.807.550
+  const stmt = generateMonthlyStatement(settings, new Map(), [], 2026, 7, 16_845_300);
+  assert.equal(stmt.incomeTaxMinor, 0);
+  assert.equal(stmt.stampTaxMinor, 0);
+  assert.equal(stmt.netMinor, 2_807_550);
+});
+
+test('A4-4: 2027 dilimleri provisional → 2026 değerleriyle aynı hesap', () => {
+  const settings = { ...BASE_SETTINGS, salaryMinor: 5_000_000, payday: 'LAST' };
+  const stmt26 = generateMonthlyStatement(settings, new Map(), [], 2026, 1);
+  const stmt27 = generateMonthlyStatement(settings, new Map(), [], 2027, 1);
+  assert.equal(stmt27.incomeTaxMinor, stmt26.incomeTaxMinor);
+  assert.equal(stmt27.netMinor, stmt26.netMinor);
 });

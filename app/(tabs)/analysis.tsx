@@ -1,13 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, G, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
-import { type MonthlyStatement, type DerivedDay, getPayPeriod, calculateAnnualLeave } from '@/src/domain/payroll/index';
-import { calculateSeparation, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
+import { getAllExtraIncomes } from '@/src/data/extraIncomeRepository';
+import { getSalaryHistory } from '@/src/data/salaryHistoryRepository';
+import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHistoryEntry, getPayPeriod, calculateAnnualLeave } from '@/src/domain/payroll/index';
+import { salaryOn } from '@/src/domain/payroll/salaryHistory';
+import { calculateSeparation, grossFromNet, nextSeveranceMilestone, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
+import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import { formatTryMinor } from '@/src/domain/money';
 import { loadPeriodDetails, type PeriodInfo } from '@/src/features/payroll/loadPeriodStatement';
 import {
@@ -40,9 +44,32 @@ const SEPARATION_OPTIONS: { id: SeparationType; label: string }[] = [
   { id: 'RESIGN', label: 'İstifa' },
 ];
 
+const SHORT_MONTHS_TR = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'] as const;
+
 function todayLocal(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function formatCeilingPeriod(from: string, to: string): string {
+  const fy = Number(from.split('-')[0]), fm = Number(from.split('-')[1]) - 1;
+  const ty = Number(to.split('-')[0]), tm = Number(to.split('-')[1]) - 1;
+  return fy === ty
+    ? `${SHORT_MONTHS_TR[fm]}–${SHORT_MONTHS_TR[tm]} ${ty}`
+    : `${SHORT_MONTHS_TR[fm]} ${fy}–${SHORT_MONTHS_TR[tm]} ${ty}`;
+}
+
+function formatDuration(d: { years: number; months: number; days: number }): string {
+  const p: string[] = [];
+  if (d.years > 0) p.push(`${d.years} yıl`);
+  if (d.months > 0) p.push(`${d.months} ay`);
+  if (d.days > 0) p.push(`${d.days} gün`);
+  return p.length > 0 ? p.join(' ') : '0 gün';
+}
+
+function formatLocalDate(isoDate: string): string {
+  const [y, m, day] = isoDate.split('-').map(Number) as [number, number, number];
+  return `${day} ${MONTH_NAMES[m - 1] ?? ''} ${y}`;
 }
 
 function Sparkline({ values, color, width = 220, height = 40 }: {
@@ -149,11 +176,20 @@ export default function AnalysisScreen() {
   const [dowOvertime, setDowOvertime] = useState<DowOvertimeEntry[]>([]);
   const [separationType, setSeparationType] = useState<SeparationType>('EMPLOYER_NO_NOTICE');
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
+  const [exitDate, setExitDate] = useState<string>(() => todayLocal());
+  const [cumulativeTaxableForSep, setCumulativeTaxableForSep] = useState(0);
+  const [salaryType, setSalaryType] = useState<'GROSS' | 'NET'>('GROSS');
+  const [extras, setExtras] = useState<ExtraIncome[]>([]);
+  const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryEntry[]>([]);
 
   const loadAnaliz = useCallback(async (yr: number) => {
     setLoading(true);
     try {
-      const settings = await getSettings(database);
+      const [settings, extrasList, salaryHist] = await Promise.all([
+        getSettings(database),
+        getAllExtraIncomes(database),
+        getSalaryHistory(database),
+      ]);
       const maxMonth = yr === currentYear ? new Date().getMonth() + 1 : 12;
       const stmts: MonthlyStatement[] = [];
       let cumulativeTaxable = 0;
@@ -173,6 +209,10 @@ export default function AnalysisScreen() {
       setStatements(stmts);
       setStartDate(settings.startDate ?? null);
       setGrossMinor(settings.salaryMinor ?? 0);
+      setSalaryType(settings.salaryType ?? 'GROSS');
+      setExtras(extrasList);
+      setSalaryHistory(salaryHist);
+      setCumulativeTaxableForSep(cumulativeTaxable);
       setShiftDist(computeShiftDistribution(allDays, mergedTemplateMap, yearStart, yearEnd));
       setDowOvertime(computeDayOfWeekOvertime(allDays));
       setLoaded(true);
@@ -210,10 +250,37 @@ export default function AnalysisScreen() {
     return calculateAnnualLeave(startDate, today, 0);
   }, [startDate, today]);
 
+  const separationGrossMinor = useMemo((): number => {
+    const baseGross = salaryHistory.length > 0 ? (salaryOn(exitDate, salaryHistory) ?? grossMinor) : grossMinor;
+    const exitYear = Number(exitDate.split('-')[0]);
+    const exitMonth = Number(exitDate.split('-')[1]);
+    const gross = salaryType === 'NET' ? grossFromNet(baseGross, exitYear, exitMonth) : baseGross;
+    const monthlyExtras = extras.reduce((sum, e) => {
+      if (e.frequency === 'MONTHLY') return sum + e.amountMinor;
+      if (e.frequency === 'QUARTERLY') return sum + Math.round(e.amountMinor / 3);
+      if (e.frequency === 'BIANNUAL') return sum + Math.round(e.amountMinor / 6);
+      if (e.frequency === 'ANNUAL') return sum + Math.round(e.amountMinor / 12);
+      return sum; // ONCE excluded
+    }, 0);
+    return gross + monthlyExtras;
+  }, [exitDate, grossMinor, salaryType, salaryHistory, extras]);
+
   const separationResult = useMemo((): SeparationResult | null => {
-    if (!startDate || grossMinor <= 0) return null;
-    return calculateSeparation({ startDate, exitDate: today, grossMonthlyMinor: grossMinor, separationType });
-  }, [startDate, today, grossMinor, separationType]);
+    if (!startDate || separationGrossMinor <= 0) return null;
+    return calculateSeparation({
+      startDate,
+      exitDate,
+      grossMonthlyMinor: separationGrossMinor,
+      separationType,
+      cumulativeTaxableMinor: cumulativeTaxableForSep,
+      isApproximateGross: salaryType === 'NET',
+    });
+  }, [startDate, exitDate, separationGrossMinor, separationType, cumulativeTaxableForSep, salaryType]);
+
+  const milestone = useMemo(() => {
+    if (!startDate) return null;
+    return nextSeveranceMilestone(startDate, exitDate);
+  }, [startDate, exitDate]);
 
   const totalDeductions = totalGross - totalNet;
   const donutSlices = [
@@ -390,23 +457,50 @@ export default function AnalysisScreen() {
             </>
           ) : null}
 
-          {separationResult !== null ? (
-            <>
-              <SectionHeader
-                title="Tazminat Tahmini"
-                right={
-                  <Pressable
-                    onPress={() => setInfoSheetOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Tazminat ve ihbar hakkında bilgi"
-                    style={{ padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Ionicons name="help-circle-outline" size={20} color={theme.muted} />
-                  </Pressable>
-                }
-              />
+          <>
+            <SectionHeader
+              title="Tazminat Tahmini"
+              right={
+                <Pressable
+                  onPress={() => setInfoSheetOpen(true)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tazminat ve ihbar hakkında bilgi"
+                  style={{ padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  <Ionicons name="help-circle-outline" size={20} color={theme.muted} />
+                </Pressable>
+              }
+            />
+            {!startDate ? (
               <Card>
-                <View style={{ gap: 12 }}>
+                <View style={{ gap: 12, alignItems: 'center', paddingVertical: 8 }}>
+                  <Ionicons accessible={false} name="briefcase-outline" size={32} color={theme.muted} />
+                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, textAlign: 'center' }}>
+                    Tazminat tahmini için işe başlama tarihini girin
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push('/(tabs)/settings')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ayarlara git"
+                    style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: layout.radius.control, backgroundColor: theme.ink }}
+                  >
+                    <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onInk }}>Ayarlara Git</Text>
+                  </Pressable>
+                </View>
+              </Card>
+            ) : separationResult !== null ? (
+              <Card>
+                <View style={{ gap: 14 }}>
+                  {/* Çıkış tarihi */}
+                  <DateTimePickerField
+                    mode="date"
+                    label="Çıkış tarihi"
+                    value={exitDate}
+                    timezone="Europe/Istanbul"
+                    onChange={(d) => { if (!startDate || d >= startDate) setExitDate(d); }}
+                  />
+
+                  {/* Senaryo seçicisi */}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {SEPARATION_OPTIONS.map((opt) => (
                       <Pressable
@@ -422,36 +516,120 @@ export default function AnalysisScreen() {
                       </Pressable>
                     ))}
                   </View>
-                  <View style={{ gap: 8 }}>
-                    {separationResult.severance.net > 0 ? (
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Kıdem tazminatı</Text>
-                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severance.net)}</Text>
-                      </View>
-                    ) : null}
-                    {separationResult.notice.net > 0 ? (
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>İhbar tazminatı</Text>
-                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.notice.net)}</Text>
-                      </View>
-                    ) : null}
-                    <View style={{ height: 1, backgroundColor: theme.surfaceMuted }} />
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>Toplam net</Text>
-                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>
-                        {formatTryMinor(separationResult.totalNet)}
+
+                  {/* Kıdem tazminatı */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ fontFamily: fonts.semiBold, fontSize: 11, color: theme.muted, letterSpacing: 0.6 }}>KİDEM TAZMİNATI</Text>
+                    {separationType !== 'RESIGN' && separationResult.serviceDuration.years >= 1 ? (
+                      <>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Brüt</Text>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severance.gross)}</Text>
+                        </View>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Damga vergisi</Text>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.danger }}>−{formatTryMinor(separationResult.severance.stamp)}</Text>
+                        </View>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Ele geçen</Text>
+                          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severance.net)}</Text>
+                        </View>
+                      </>
+                    ) : (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, opacity: 0.5 }}>Bu senaryoda ödenmez</Text>
+                    )}
+                  </View>
+
+                  <View style={{ height: 1, backgroundColor: theme.surfaceMuted }} />
+
+                  {/* İhbar tazminatı */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ fontFamily: fonts.semiBold, fontSize: 11, color: theme.muted, letterSpacing: 0.6 }}>
+                      İHBAR TAZMİNATI{separationResult.notice.days > 0 ? ` · ${Math.round(separationResult.notice.days / 7)} HAFTA` : ''}
+                    </Text>
+                    {separationResult.notice.gross > 0 ? (
+                      <>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Brüt</Text>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.notice.gross)}</Text>
+                        </View>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Gelir vergisi</Text>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.danger }}>−{formatTryMinor(separationResult.notice.incomeTax)}</Text>
+                        </View>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Damga vergisi</Text>
+                          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.danger }}>−{formatTryMinor(separationResult.notice.stamp)}</Text>
+                        </View>
+                        <View style={styles.sepRow}>
+                          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Ele geçen</Text>
+                          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.notice.net)}</Text>
+                        </View>
+                      </>
+                    ) : (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, opacity: 0.5 }}>Bu senaryoda ödenmez</Text>
+                    )}
+                  </View>
+
+                  <View style={{ height: 1, backgroundColor: theme.surfaceMuted }} />
+
+                  {/* Toplam */}
+                  <View style={styles.sepRow}>
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>Toplam ele geçen</Text>
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>{formatTryMinor(separationResult.totalNet)}</Text>
+                  </View>
+
+                  {/* Açıklama satırı */}
+                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 18 }}>
+                    {formatDuration(separationResult.serviceDuration)}
+                    {' · esas ücret '}{formatTryMinor(separationResult.baseMonthlyMinor)}
+                    {' · tavan '}{formatTryMinor(separationResult.ceiling.minor)}{' ('}{formatCeilingPeriod(separationResult.ceiling.from, separationResult.ceiling.to)}{')'}
+                    {separationResult.ceilingApplied ? ' · Tavan uygulandı' : ''}
+                    {separationResult.ceiling.provisional ? ' · Geçici tavan' : ''}
+                    {separationResult.approximateGross ? ' · Maaştan tahmini brüt' : ''}
+                  </Text>
+
+                  {/* Senaryo notu */}
+                  {separationType === 'EMPLOYER_WITH_NOTICE' ? (
+                    <View style={styles.noteBox}>
+                      <Ionicons accessible={false} name="information-circle-outline" size={14} color={theme.muted} style={{ marginTop: 1 }} />
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, flex: 1, lineHeight: 18 }}>
+                        İşveren ihbar süresi boyunca günde 2 saat iş arama izni vermek zorundadır.
                       </Text>
                     </View>
-                  </View>
-                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
-                    {separationResult.serviceDuration.years} yıl
-                    {separationResult.serviceDuration.months > 0 ? ` ${separationResult.serviceDuration.months} ay` : ''}{' '}
-                    hizmete göre tahmini{separationResult.ceilingApplied ? ' · Tavan uygulandı' : ''}{separationResult.ceiling.provisional ? ' · Geçici tavan' : ''}
-                  </Text>
+                  ) : separationType === 'RESIGN' ? (
+                    <View style={styles.noteBox}>
+                      <Ionicons accessible={false} name="warning-outline" size={14} color={theme.warning} style={{ marginTop: 1 }} />
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, flex: 1, lineHeight: 18 }}>
+                        İstifa halinde ihbar süresine uymak zorunludur; aksi halde işçi ihbar tazminatı öder.
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Kalan süre */}
+                  {milestone !== null ? (
+                    <View style={{ gap: 8, padding: 12, backgroundColor: theme.surfaceMuted, borderRadius: layout.radius.card }}>
+                      <View style={styles.sepRow}>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>
+                          Bir sonraki kıdem yılına
+                        </Text>
+                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                          {formatLocalDate(milestone.nextYearDate)}
+                        </Text>
+                      </View>
+                      <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.surface ?? '#00000018', overflow: 'hidden' }}>
+                        <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.accent, width: `${Math.round(milestone.progressRatio * 100)}%` }} />
+                      </View>
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                        {milestone.remainingMonths > 0 ? `${milestone.remainingMonths} ay ` : ''}{milestone.remainingDaysInMonth} gün kaldı
+                        {milestone.noticeChangesAtMilestone ? ` · İhbar ${milestone.currentNoticeDays}→${milestone.nextNoticeDays ?? '?'} güne çıkar` : ''}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
               </Card>
-            </>
-          ) : null}
+            ) : null}
+          </>
 
           <SectionHeader title="Aylık Dağılım" />
           <Card>
@@ -514,4 +692,6 @@ const styles = StyleSheet.create({
   bar: { height: 8, borderRadius: 4 },
   monthValues: { alignItems: 'flex-end', minWidth: 80 },
   monthNet: { fontFamily: fonts.bold, fontSize: layout.type.caption },
+  sepRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  noteBox: { flexDirection: 'row', gap: 6, backgroundColor: 'rgba(128,128,128,0.08)', borderRadius: 8, padding: 10 },
 });

@@ -104,4 +104,23 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
   assert.ok(m.progressRatio > 0.9 && m.progressRatio <= 1);
 }
 
+// J: B5 kümülatif gelir vergisi — ihbar tazminatı
+{
+  // cumul 380.000 TL = 38.000.000 kuruş; aylık brüt 30.000 TL = 3.000.000
+  // ihbar: 56 gün → 3.000.000×56/30 = 5.600.000
+  // matrah 5.600.000, cumul 38.000.000:
+  //   dilim2 (38M→40M): 2.000.000 × %20 = 400.000
+  //   dilim3 (40M→150M): 3.600.000 × %27 = 972.000
+  //   toplam = 1.372.000 kuruş = 13.720 TL
+  const r = calculateSeparation({
+    startDate: '2020-01-01',
+    exitDate: '2026-07-27',
+    grossMonthlyMinor: 3_000_000,
+    separationType: 'EMPLOYER_NO_NOTICE',
+    cumulativeTaxableMinor: 38_000_000,
+  });
+  assert.equal(r.notice.days, 56, 'ihbar günü 56 olmali');
+  assert.equal(r.notice.incomeTax, 1_372_000, 'kümülatif 380k → ihbar GV 13.720 TL');
+}
+
 console.log('severance tests: PASS');
