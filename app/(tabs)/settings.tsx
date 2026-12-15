@@ -38,6 +38,7 @@ import { fonts, layout } from '@/src/theme/tokens';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { PageHeading } from '@/src/components/ui/PageHeading';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
+import { usePremium } from '@/src/features/premium/PremiumProvider';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { DEFAULT_SHIFT_HOURS, shiftNominalMinutes } from '@/src/config/shifts';
 import {
@@ -202,6 +203,7 @@ export default function SettingsScreen() {
   const notifyDataReset = useNotifyDataReset();
   const router = useRouter();
   const { theme, mode, toggleMode } = useAppTheme();
+  const { isPro, proPriceLabel, purchasePro, restorePurchases } = usePremium();
   const [cycle, setCycle] = useState<ShiftCycle | null>(null);
   const [storedTemplates, setStoredTemplates] = useState<ShiftTemplate[]>([]);
   const [scheduleValue, setScheduleValue] = useState<ScheduleEditorValue | null>(null);
@@ -593,6 +595,36 @@ export default function SettingsScreen() {
             />
           </GroupCard>
         ) : null}
+
+        {/* Pro */}
+        <GroupLabel title="Mesai Pusulası Pro" theme={theme} />
+        <GroupCard theme={theme}>
+          {isPro ? (
+            <SettingsRow
+              theme={theme}
+              label="Pro etkin ✓"
+              value="Teşekkürler!"
+              first last
+            />
+          ) : (
+            <>
+              <SettingsRow theme={theme} label="Durum" value="Ücretsiz sürüm" first />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
+                label={proPriceLabel ? `Pro'ya geç · ${proPriceLabel}` : "Pro'ya geç"}
+                onPress={() => void purchasePro()}
+              />
+              <RowSeparator theme={theme} />
+              <SettingsRow
+                theme={theme}
+                label="Satın alımları geri yükle"
+                onPress={() => void restorePurchases()}
+                last
+              />
+            </>
+          )}
+        </GroupCard>
 
         {/* Veri */}
         <GroupLabel title="Veri" theme={theme} />

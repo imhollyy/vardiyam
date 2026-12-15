@@ -12,6 +12,8 @@ import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHi
 import { salaryOn } from '@/src/domain/payroll/salaryHistory';
 import { calculateSeparation, grossFromNet, nextSeveranceMilestone, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
+import { LockedAnalysisCard } from '@/src/features/premium/LockedAnalysisCard';
+import { usePremium } from '@/src/features/premium/PremiumProvider';
 import { formatTryMinor } from '@/src/domain/money';
 import { loadPeriodDetails, type PeriodInfo } from '@/src/features/payroll/loadPeriodStatement';
 import {
@@ -163,6 +165,7 @@ function ProgressDonut({ ratio, color, trailColor, size = 80, strokeWidth = 10 }
 export default function AnalysisScreen() {
   const { theme, mode } = useAppTheme();
   const database = useAppDatabase();
+  const { isAnalysisUnlocked } = usePremium();
 
   const today = useMemo(() => todayLocal(), []);
   const currentYear = useMemo(() => Number(today.split('-')[0]), [today]);
@@ -362,6 +365,8 @@ export default function AnalysisScreen() {
             ) : null}
           </InkCard>
 
+          {!isAnalysisUnlocked ? <LockedAnalysisCard /> : (
+          <>
           {totalOvertimeMin > 0 ? (
             <>
               <SectionHeader title="Bu ay ne kadar mesai yaptim?" />
@@ -656,6 +661,8 @@ export default function AnalysisScreen() {
               Daha fazla veri girdikçe grafikler genişler
             </Text>
           ) : null}
+          </>
+          )}
         </>
       )}
 
