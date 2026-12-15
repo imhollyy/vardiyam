@@ -6,7 +6,8 @@ import Svg, { Circle, G, Polyline, Rect, Text as SvgText } from 'react-native-sv
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
-import { type MonthlyStatement, type DerivedDay, getPayPeriod, calculateAnnualLeave, calculateSeverance } from '@/src/domain/payroll/index';
+import { type MonthlyStatement, type DerivedDay, getPayPeriod, calculateAnnualLeave } from '@/src/domain/payroll/index';
+import { calculateSeparation, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
 import { formatTryMinor } from '@/src/domain/money';
 import { loadPeriodDetails, type PeriodInfo } from '@/src/features/payroll/loadPeriodStatement';
 import {
@@ -25,10 +26,16 @@ import { InkCard, InkCardRow, InkCardStat } from '@/src/components/ui/InkCard';
 import { SectionHeader } from '@/src/components/ui/SectionHeader';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { SkeletonCard } from '@/src/components/ui/Skeleton';
+import { BottomSheet } from '@/src/components/ui/BottomSheet';
 
 const MONTH_NAMES = [
   'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
   'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
+];
+
+const SEPARATION_OPTIONS: { id: SeparationType; label: string }[] = [
+  { id: 'EMPLOYER_NO_NOTICE', label: 'İşveren feshetti' },
+  { id: 'ENTITLED_EXIT', label: 'Haklı çıkış' },
 ];
 
 function todayLocal(): string {
@@ -49,7 +56,7 @@ function Sparkline({ values, color, width = 220, height = 40 }: {
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
   return (
-    <Svg width={width} height={height} accessibilityLabel="Aylik net gelir sparkline">
+    <Svg width={width} height={height} accessibilityLabel="Aylık net gelir sparkline">
       <Polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
     </Svg>
   );
@@ -61,7 +68,7 @@ function OvertimeBarChart({ values, labels, color, maxVal, width = 280, height =
   if (values.every((v) => v === 0)) return null;
   const barW = Math.floor((width - (values.length - 1) * 4) / Math.max(values.length, 1));
   return (
-    <Svg width={width} height={height + 14} accessibilityLabel="Aylik fazla mesai cubuk grafigi">
+    <Svg width={width} height={height + 14} accessibilityLabel="Aylık fazla mesai çubuk grafiği">
       {values.map((v, i) => {
         const h = maxVal > 0 ? Math.max(2, (v / maxVal) * height) : 2;
         const x = i * (barW + 4);
@@ -98,7 +105,7 @@ function DonutChart({ slices, size = 110, strokeWidth = 18 }: {
     return [...acc, { dash, gap, rot, color: sl.color }];
   }, []);
   return (
-    <Svg width={size} height={size} accessibilityLabel="Gelir dagilimi donut grafigi">
+    <Svg width={size} height={size} accessibilityLabel="Gelir dağılımı donut grafiği">
       {paths.map((p, i) => (
         <Circle key={i} cx={cx} cy={cy} r={r} fill="none" stroke={p.color} strokeWidth={strokeWidth}
           strokeDasharray={`${p.dash} ${p.gap}`} rotation={p.rot} origin={`${cx}, ${cy}`} />
@@ -116,7 +123,7 @@ function ProgressDonut({ ratio, color, trailColor, size = 80, strokeWidth = 10 }
   const circumference = 2 * Math.PI * r;
   const filled = Math.min(1, Math.max(0, ratio)) * circumference;
   return (
-    <Svg width={size} height={size} accessibilityLabel={`Izin kullanimi: %${Math.round(ratio * 100)}`}>
+    <Svg width={size} height={size} accessibilityLabel={`İzin kullanımı: %${Math.round(ratio * 100)}`}>
       <Circle cx={cx} cy={cy} r={r} fill="none" stroke={trailColor} strokeWidth={strokeWidth} />
       <Circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={strokeWidth}
         strokeDasharray={`${filled} ${circumference - filled}`} rotation={-90} origin={`${cx},${cy}`} strokeLinecap="round" />
@@ -138,6 +145,8 @@ export default function AnalysisScreen() {
   const [loaded, setLoaded] = useState(false);
   const [shiftDist, setShiftDist] = useState<ShiftDistribution>({ day: 0, evening: 0, night: 0, leave: 0, holiday: 0 });
   const [dowOvertime, setDowOvertime] = useState<DowOvertimeEntry[]>([]);
+  const [separationType, setSeparationType] = useState<SeparationType>('EMPLOYER_NO_NOTICE');
+  const [infoSheetOpen, setInfoSheetOpen] = useState(false);
 
   const loadAnaliz = useCallback(async (yr: number) => {
     setLoading(true);
@@ -199,17 +208,10 @@ export default function AnalysisScreen() {
     return calculateAnnualLeave(startDate, today, 0);
   }, [startDate, today]);
 
-  const severanceMinor = useMemo(() => {
+  const separationResult = useMemo((): SeparationResult | null => {
     if (!startDate || grossMinor <= 0) return null;
-    return calculateSeverance(startDate, today, grossMinor);
-  }, [startDate, today, grossMinor]);
-
-  const completedYears = useMemo(() => {
-    if (!startDate) return 0;
-    const [sy, sm] = startDate.split('-').map(Number) as [number, number];
-    const [ty, tm] = today.split('-').map(Number) as [number, number];
-    return Math.max(0, Math.floor((ty - sy) + (tm - sm) / 12));
-  }, [startDate, today]);
+    return calculateSeparation({ startDate, exitDate: today, grossMonthlyMinor: grossMinor, separationType });
+  }, [startDate, today, grossMinor, separationType]);
 
   const totalDeductions = totalGross - totalNet;
   const donutSlices = [
@@ -220,10 +222,10 @@ export default function AnalysisScreen() {
   const prevNetMinor = statements.length > 1 ? (statements[statements.length - 2]?.netMinor ?? null) : null;
   const periodDelta = computePeriodDelta(lastNetMinor, prevNetMinor);
   const distItems: { label: string; count: number; color: string }[] = [
-    { label: 'Gunduz', count: shiftDist.day, color: shiftPalette.day[mode].background },
-    { label: 'Aksam', count: shiftDist.evening, color: shiftPalette.evening[mode].background },
+    { label: 'Gündüz', count: shiftDist.day, color: shiftPalette.day[mode].background },
+    { label: 'Akşam', count: shiftDist.evening, color: shiftPalette.evening[mode].background },
     { label: 'Gece', count: shiftDist.night, color: shiftPalette.night[mode].background },
-    { label: 'Izin', count: shiftDist.leave, color: shiftPalette.leave[mode].background },
+    { label: 'İzin', count: shiftDist.leave, color: shiftPalette.leave[mode].background },
     { label: 'Tatil', count: shiftDist.holiday, color: shiftPalette.holiday[mode].background },
   ].filter((item) => item.count > 0);
   const maxDowMin = Math.max(...dowOvertime.map((d) => d.totalMinutes), 1);
@@ -236,7 +238,7 @@ export default function AnalysisScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Onceki yil"
+            accessibilityLabel="Önceki yıl"
             onPress={() => handleYearChange(-1)}
             style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted }}
           >
@@ -244,7 +246,7 @@ export default function AnalysisScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Sonraki yil"
+            accessibilityLabel="Sonraki yıl"
             onPress={() => handleYearChange(1)}
             disabled={year >= currentYear}
             style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted, opacity: year >= currentYear ? 0.3 : 1 }}
@@ -265,22 +267,22 @@ export default function AnalysisScreen() {
           style={{ alignItems: 'center', paddingVertical: 24 }}
           accessibilityRole="button"
         >
-          <Text style={{ fontFamily: fonts.semiBold, color: theme.accent, fontSize: layout.type.body }}>Analizi yukle</Text>
+          <Text style={{ fontFamily: fonts.semiBold, color: theme.accent, fontSize: layout.type.body }}>Analizi yükle</Text>
         </Pressable>
       ) : statements.length === 0 ? (
-        <EmptyState icon="bar-chart-outline" title="Veri yok" body={`Bu yil icin hesaplama yok.\nVardiya ve maas ayarlarini tamamla.`} />
+        <EmptyState icon="bar-chart-outline" title="Veri yok" body={`Bu yıl için hesaplama yok.\nVardiya ve maaş ayarlarını tamamla.`} />
       ) : (
         <>
-          <InkCard eyebrow={`${year} Yili Toplami`} amount={formatTryMinor(totalNet)} daysLabel={`${totalWorkedDays} gun`}>
+          <InkCard eyebrow={`${year} Yılı Toplamı`} amount={formatTryMinor(totalNet)} daysLabel={`${totalWorkedDays} gün`}>
             <InkCardRow>
-              <InkCardStat label="Brut" value={formatTryMinor(totalGross)} />
+              <InkCardStat label="Brüt" value={formatTryMinor(totalGross)} />
               <InkCardStat label="Fazla mesai" value={formatTryMinor(totalOvertime)} />
             </InkCardRow>
             {periodDelta !== null ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 6 }}>
                 <Ionicons accessible={false} name={periodDelta >= 0 ? 'trending-up' : 'trending-down'} size={14} color={periodDelta >= 0 ? theme.success : theme.danger} />
                 <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: periodDelta >= 0 ? theme.success : theme.danger }}>
-                  {periodDelta >= 0 ? '▲' : '▼'} {Math.abs(periodDelta)}% gecen aya gore
+                  {periodDelta >= 0 ? '▲' : '▼'} {Math.abs(periodDelta)}% geçen aya göre
                 </Text>
               </View>
             ) : null}
@@ -331,7 +333,7 @@ export default function AnalysisScreen() {
 
           {distItems.length > 0 ? (
             <>
-              <SectionHeader title="Vardiya Dagilimi" />
+              <SectionHeader title="Vardiya Dağılımı" />
               <Card>
                 <View style={{ gap: 10 }}>
                   <View style={styles.stackedBar}>
@@ -343,7 +345,7 @@ export default function AnalysisScreen() {
                     {distItems.map((item) => (
                       <View key={item.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                         <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: item.color }} />
-                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{item.label} {item.count} gun</Text>
+                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{item.label} {item.count} gün</Text>
                       </View>
                     ))}
                   </View>
@@ -354,13 +356,13 @@ export default function AnalysisScreen() {
 
           {dowOvertime.some((d) => d.totalMinutes > 0) ? (
             <>
-              <SectionHeader title="En cok hangi gun kaliyorum fazla?" />
+              <SectionHeader title="En çok hangi gün kalıyorum fazla?" />
               <Card>
                 <View style={{ gap: 8 }}>
                   <OvertimeBarChart values={dowOvertime.map((d) => d.totalMinutes)} labels={dowOvertime.map((d) => d.label)} color={theme.warning} maxVal={maxDowMin} width={280} height={70} />
                   {bestDow.totalMinutes > 0 ? (
                     <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted, textAlign: 'center' }}>
-                      En cok mesai yaptigin gun: {bestDow.label} ({Math.floor(bestDow.totalMinutes / 60)}sa {bestDow.totalMinutes % 60}dk)
+                      En çok mesai yaptığın gün: {bestDow.label} ({Math.floor(bestDow.totalMinutes / 60)}sa {bestDow.totalMinutes % 60}dk)
                     </Text>
                   ) : null}
                 </View>
@@ -370,15 +372,15 @@ export default function AnalysisScreen() {
 
           {annualLeave && annualLeave.earnedDays > 0 ? (
             <>
-              <SectionHeader title="Yillik Izin" />
+              <SectionHeader title="Yıllık İzin" />
               <Card>
                 <View style={styles.donutRow}>
                   <ProgressDonut ratio={annualLeave.usedDays / annualLeave.earnedDays} color={shiftPalette.leave[mode].text} trailColor={shiftPalette.leave[mode].background} size={80} />
                   <View style={{ gap: 6, flex: 1 }}>
                     <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{annualLeave.remainingDays} gun kaldi</Text>
-                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{annualLeave.usedDays} kullanildi · {annualLeave.earnedDays} hak</Text>
+                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{annualLeave.usedDays} kullanıldı · {annualLeave.earnedDays} hak</Text>
                     {annualLeave.remainingDays <= 0 ? (
-                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>Izin hakki tukendi</Text>
+                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>İzin hakkı tükendi</Text>
                     ) : null}
                   </View>
                 </View>
@@ -386,19 +388,68 @@ export default function AnalysisScreen() {
             </>
           ) : null}
 
-          {severanceMinor !== null && severanceMinor > 0 ? (
+          {separationResult !== null && separationResult.serviceDuration.years >= 1 ? (
             <>
-              <SectionHeader title="Kidem Tahmini" />
+              <SectionHeader
+                title="Tazminat Tahmini"
+                right={
+                  <Pressable
+                    onPress={() => setInfoSheetOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tazminat bilgisi"
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons name="information-circle-outline" size={16} color={theme.muted} />
+                  </Pressable>
+                }
+              />
               <Card>
-                <View style={{ gap: 6 }}>
-                  <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{formatTryMinor(severanceMinor)}</Text>
-                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{completedYears} yil calismaya gore brut kidem tahmini</Text>
+                <View style={{ gap: 12 }}>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {SEPARATION_OPTIONS.map((opt) => (
+                      <Pressable
+                        key={opt.id}
+                        onPress={() => setSeparationType(opt.id)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: separationType === opt.id }}
+                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: separationType === opt.id ? theme.ink : theme.surfaceMuted }}
+                      >
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: separationType === opt.id ? theme.onInk : theme.muted }}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <View style={{ gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Kıdem tazminatı</Text>
+                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severancePay)}</Text>
+                    </View>
+                    {separationResult.noticePay > 0 ? (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>İhbar tazminatı</Text>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.noticePay)}</Text>
+                      </View>
+                    ) : null}
+                    <View style={{ height: 1, backgroundColor: theme.surfaceMuted }} />
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>Toplam</Text>
+                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>
+                        {formatTryMinor(separationResult.severancePay + separationResult.noticePay)}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                    {separationResult.serviceDuration.years} yıl
+                    {separationResult.serviceDuration.months > 0 ? ` ${separationResult.serviceDuration.months} ay` : ''}{' '}
+                    hizmete göre brüt tahmini{separationResult.ceilingApplied ? ' · Tavan uygulandı' : ''}
+                  </Text>
                 </View>
               </Card>
             </>
           ) : null}
 
-          <SectionHeader title="Aylik Dagilim" />
+          <SectionHeader title="Aylık Dağılım" />
           <Card>
             {statements.map((stmt, i) => {
               const maxNet = Math.max(...statements.map((s) => s.netMinor), 1);
@@ -411,7 +462,7 @@ export default function AnalysisScreen() {
                   </View>
                   <View style={styles.monthValues}>
                     <Text style={[styles.monthNet, { color: theme.ink }]}>{formatTryMinor(stmt.netMinor)}</Text>
-                    <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption }}>{stmt.workedDays} gun</Text>
+                    <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption }}>{stmt.workedDays} gün</Text>
                   </View>
                 </View>
               );
@@ -420,7 +471,7 @@ export default function AnalysisScreen() {
 
           {statements.length < 3 ? (
             <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, textAlign: 'center' }}>
-              Daha fazla veri girdikce grafikler genisler
+              Daha fazla veri girdikçe grafikler genişler
             </Text>
           ) : null}
         </>
@@ -429,9 +480,23 @@ export default function AnalysisScreen() {
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 4 }}>
         <Ionicons accessible={false} name="information-circle-outline" size={14} color={theme.muted} />
         <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, flex: 1, lineHeight: 18 }}>
-          Tahmini hesaplamadir. Gercek bordro degerlerinden farklilik gosterebilir.
+          Tahmini hesaplamadır. Gerçek bordro değerlerinden farklılık gösterebilir.
         </Text>
       </View>
+
+      <BottomSheet visible={infoSheetOpen} onClose={() => setInfoSheetOpen(false)}>
+        <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink, marginBottom: 4 }}>Kıdem Tazminatı</Text>
+        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
+          Her tam çalışma yılı için 30 günlük brüt ücret ödenir. Belirlenen tavan aylığı ile sınırlıdır. Damga vergisi (%0,759) kesintisi yapılır.
+        </Text>
+        <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink, marginBottom: 4 }}>İhbar Tazminatı</Text>
+        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
+          4857 s. İş K. m.17 uyarınca ihbarsız işveren feshinde ödenir. Bildirim süreleri: 6 aydan az → 2 hafta, 6 ay–1,5 yıl → 4 hafta, 1,5–3 yıl → 6 hafta, 3 yıl+ → 8 hafta. Damga vergisi ve gelir vergisi uygulanır; SGK kesintisi yoktur.
+        </Text>
+        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
+          Bu tahmin güncel maaş ve hizmet süresine göre yaklaşık değerdir. Giydirilmiş brüt ücret (ikramiye vb.) gerçek hesaplamada kullanılmalıdır.
+        </Text>
+      </BottomSheet>
     </Screen>
   );
 }

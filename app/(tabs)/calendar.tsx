@@ -154,9 +154,10 @@ export default function CalendarScreen() {
             accessibilityRole="button"
             accessibilityLabel="Resmî tatiller"
             onPress={() => setSheet('holidays')}
-            style={{ width: 44, height: 44, borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 44, borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted }}
           >
-            <Ionicons name="flag-outline" size={18} color={theme.ink} />
+            <Ionicons name="flag-outline" size={16} color={theme.ink} />
+            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Resmî tatiller</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"

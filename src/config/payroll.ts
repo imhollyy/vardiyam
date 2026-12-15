@@ -47,8 +47,27 @@ export const ANNUAL_LEAVE_TIERS: readonly AnnualLeaveTier[] = [
   { minYears: 15, maxYears: null, days: 26 },
 ] as const;
 
-// 2024 H2 dönemi tavanı; yılda iki kez güncellenir
+/** @deprecated Kullan: getSeveranceCeiling(exitDate). 2024 H2 sabit değer. */
 export const SEVERANCE_CEILING_MINOR = 2_384_437;
+
+export type SeveranceCeilingEntry = { from: string; to: string; minor: number; provisional?: boolean };
+
+export const SEVERANCE_CEILINGS: readonly SeveranceCeilingEntry[] = [
+  { from: '2025-01-01', to: '2025-06-30', minor: 4_665_543 },
+  { from: '2025-07-01', to: '2025-12-31', minor: 5_391_968 },
+  { from: '2026-01-01', to: '2026-06-30', minor: 6_494_877 },
+  { from: '2026-07-01', to: '2026-12-31', minor: 7_372_987, provisional: true },
+];
+
+export function getSeveranceCeiling(exitDate: string): { minor: number; from: string; to: string; provisional: boolean } {
+  for (const c of SEVERANCE_CEILINGS) {
+    if (exitDate >= c.from && exitDate <= c.to) {
+      return { minor: c.minor, from: c.from, to: c.to, provisional: c.provisional ?? false };
+    }
+  }
+  const last = SEVERANCE_CEILINGS[SEVERANCE_CEILINGS.length - 1]!;
+  return { minor: last.minor, from: last.from, to: last.to, provisional: true };
+}
 
 export const BES_DEFAULT_RATE_BP = 300;
 export const NET_TO_GROSS_RATIO_BP = 6500;
