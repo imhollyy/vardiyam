@@ -13,6 +13,7 @@ import {
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { AppDatabaseProvider } from '@/src/data/AppDatabaseProvider';
+import { PremiumProvider } from '@/src/features/premium/PremiumProvider';
 import { AppThemeProvider, useAppTheme } from '@/src/theme/AppThemeProvider';
 import { fonts } from '@/src/theme/tokens';
 
@@ -42,7 +43,9 @@ export default function RootLayout() {
     <RootErrorBoundary>
       <AppDatabaseProvider>
         <AppThemeProvider>
-          <ThemedRouter />
+          <PremiumProvider>
+            <ThemedRouter />
+          </PremiumProvider>
         </AppThemeProvider>
       </AppDatabaseProvider>
     </RootErrorBoundary>

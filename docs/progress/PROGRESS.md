@@ -16,7 +16,13 @@
 
 ## NEXT ACTION
 
-`git push origin feat/tur-6` ile remote'u güncelle, ardından GitHub web arayüzünde `feat/tur-6` → `main` PR aç. Tur 7, 7b, 7c tamamlandı.
+Tur 8 (`feat/tur-8-pro`) kodu tamam, push/PR yok. Sırada: (1) ~~R2 reviewer~~ (bulut Claude yaptı), (2) Expo Go cihaz testi, (3) kullanıcı §8 manuel adımlar (AdMob, App Store Connect IAP, sandbox), (4) development build ile gerçek IAP/reklam testi. Anayasa §47/§109–110 ayrı PR ile güncellenmeli (ADR-015).
+
+### 2026-12-16 — Tur 8 — IN_PROGRESS (kod tamam, review/cihaz bekliyor)
+
+- Branch `feat/tur-8-pro` (base main 217d1fa). Paketler: expo-iap 6.7.3, react-native-google-mobile-ads 17.6.0, expo-dev-client 58.0.23, expo-tracking-transparency 58.1.0 (ATT penceresini elle göstermek için; görevde listelenmemişti, eklendi).
+- Pro durumu `app_metadata.pro_unlocked` (yeni tablo yok), StoreKit uzlaştırması açılışta; ödüllü reklam akışı saf `runRewardedFlow`; Expo Go sahte sağlayıcı; `app.config.ts` ile AdMob kimlikleri env'den.
+- Doğrulama: tsc PASS | lint PASS | npm test 488/488 PASS | expo-doctor 20/20 | `expo export --platform ios` bundle PASS | Expo Go cihaz testi NOT RUN | gerçek IAP/reklam NOT TESTED | R2 incelemesi: bulut Claude kodu inceledi (kullanıcı talimatıyla bağımsız reviewer ajan çalıştırılmadı); 3 bulgu kapatıldı: (1) eas.json `env` → `environment` profilleri, (2) `app.config.ts` production'da AdMob kimlikleri yoksa/`ca-app-pub-` değilse derlemeyi durdurur, (3) satın almada önce Pro kaydı + `setIsPro`, sonra `finish` (hata Pro'yu geri almaz). Düzeltme sonrası: tsc/lint PASS, 488/488 PASS, expo-doctor 20/20, `EAS_BUILD_PROFILE=production expo config` kimliksiz exit 1 (beklenen).
 
 ### 2026-12-16 — Tur 7c — DONE
 

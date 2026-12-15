@@ -142,3 +142,17 @@ export async function getCoachmarkDismissed(database: SQLiteDatabase, key: strin
 export async function saveCoachmarkDismissed(database: SQLiteDatabase, key: string): Promise<void> {
   await saveMetadata(database, key, '1');
 }
+
+export async function getProUnlocked(database: SQLiteDatabase): Promise<boolean> {
+  return (await getMetadata(database, 'pro_unlocked')) === '1';
+}
+
+export async function saveProUnlocked(database: SQLiteDatabase): Promise<void> {
+  await saveMetadata(database, 'pro_unlocked', '1');
+}
+
+export async function clearProUnlocked(database: SQLiteDatabase): Promise<void> {
+  await withDatabaseTransaction(database, async () => {
+    await database.runAsync("DELETE FROM app_metadata WHERE key = 'pro_unlocked';");
+  });
+}
