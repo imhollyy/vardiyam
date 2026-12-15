@@ -5,8 +5,17 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "scheme": "mesai-pusulasi",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#F6F2EA",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "backgroundColor": "#F6F2EA",
+      "imageWidth": 200,
+      "dark": {
+        "backgroundColor": "#14130F"
+      }
+    },
     "ios": {
       "supportsTablet": true,
       "backgroundColor": "#F6F2EA",
@@ -17,7 +26,14 @@
       }
     },
     "android": {
-      "backgroundColor": "#F6F2EA"
+      "backgroundColor": "#F6F2EA",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F6F2EA"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
