@@ -46,3 +46,37 @@ export async function upsertSalaryEntry(
 export async function deleteSalaryEntry(db: Repo, id: string): Promise<void> {
   await db.runAsync('DELETE FROM salary_history WHERE id = ?;', id);
 }
+
+/**
+ * Ayarlar'daki "Maaş" düzenlemesi: mevcut (en son geçerli) maaşı düzeltir.
+ * - Geçmiş boşsa başlangıç kaydı oluşturur (işe başlama tarihi ya da 2020-01-01).
+ * - Tek kayıt varsa onu günceller; işe başlama tarihi verildiyse tarihini de ona çeker.
+ * - Zam kayıtları varsa yalnız en son kaydın tutarını günceller (zamlar korunur).
+ * Hesaplamalar maaş geçmişini kullandığı için settings.salary_minor tek başına yetmez.
+ */
+export async function setCurrentSalary(
+  db: Repo,
+  salaryMinor: number,
+  startDate: string | null,
+  newId: () => string,
+): Promise<void> {
+  const history = await getSalaryHistory(db);
+  if (history.length === 0) {
+    await upsertSalaryEntry(db, {
+      id: newId(),
+      effectiveFrom: startDate ?? '2020-01-01',
+      salaryMinor,
+      createdAt: new Date().toISOString(),
+    });
+    return;
+  }
+  const latest = history[history.length - 1]!;
+  if (history.length === 1 && startDate && startDate !== latest.effectiveFrom) {
+    await db.runAsync(
+      'UPDATE salary_history SET salary_minor = ?, effective_from = ? WHERE id = ?;',
+      salaryMinor, startDate, latest.id,
+    );
+    return;
+  }
+  await db.runAsync('UPDATE salary_history SET salary_minor = ? WHERE id = ?;', salaryMinor, latest.id);
+}

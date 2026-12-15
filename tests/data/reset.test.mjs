@@ -121,3 +121,21 @@ test('resetAllData: çift sıfırlama güvenli çalışır', async () => {
     assert.equal(countRows(sqlite, 'settings'), 1);
   } finally { sqlite.close(); }
 });
+
+test('resetAllData: maaş geçmişini de siler (eski maaş yeni kurulumda kullanılmasın)', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    const db = await setupDatabase(sqlite);
+    sqlite.exec(`INSERT INTO salary_history (id, effective_from, salary_minor) VALUES ('s1', '2024-01-01', 3000000), ('s2', '2025-01-01', 4000000);`);
+    assert.equal(countRows(sqlite, 'salary_history'), 2);
+    await resetAllData(db);
+    assert.equal(countRows(sqlite, 'salary_history'), 0);
+  } finally { sqlite.close(); }
+});
+
+test('resetAllData: güncel şemadaki her tablo sıfırlama listesinde', async () => {
+  const { DELETE_ORDER } = await import('../../src/data/resetRepository.ts');
+  const { TABLES_BY_VERSION } = await import('../../src/data/backupValidation.ts');
+  const missing = TABLES_BY_VERSION[CURRENT_SCHEMA_VERSION].filter((t) => !DELETE_ORDER.includes(t));
+  assert.deepEqual(missing, []);
+});
