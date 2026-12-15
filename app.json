@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Mesai Pusulası",
+    "name": "Mesai Pusulasi",
     "slug": "mesai-pusulasi",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -12,7 +12,8 @@
       "backgroundColor": "#F6F2EA",
       "bundleIdentifier": "com.imhollyy.mesaipusulasi",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDisplayName": "Mesai Pusulası"
       }
     },
     "android": {
