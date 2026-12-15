@@ -24,7 +24,8 @@ import {
   listShiftTemplates,
   appendShiftCycleVersion,
 } from '@/src/data/shiftCycleRepository';
-import { upsertSalaryEntry } from '@/src/data/salaryHistoryRepository';
+import { getSalaryHistory, setCurrentSalary, upsertSalaryEntry } from '@/src/data/salaryHistoryRepository';
+import { salaryOn } from '@/src/domain/payroll/salaryHistory';
 import type { ShiftCycle, ShiftTemplate } from '@/src/domain/shift-cycle/index';
 import { getLocalToday, mondayOfLocalDate } from '@/src/features/shifts/dates';
 import { getSettings, updateSettings } from '@/src/data/settingsRepository';
@@ -294,6 +295,8 @@ export default function SettingsScreen() {
         besRateBp: besEnabledEdit ? besRateBp : appSettings?.besRateBp ?? 300,
         startDate: startDateEdit || null,
       });
+      // Hesaplamalar maaş geçmişini kullanıyor; düzenlenen maaşı oraya da yaz.
+      await setCurrentSalary(database, salaryMinor, startDateEdit || null, randomUUID);
       const updated = await getSettings(database);
       setAppSettings(updated);
       setOpenSheet(null);
@@ -887,6 +890,11 @@ export default function SettingsScreen() {
                   salaryMinor,
                   createdAt: new Date().toISOString(),
                 });
+                // Ayarlarda görünen maaş bugün geçerli olan maaşla aynı kalsın.
+                const history = await getSalaryHistory(database);
+                const current = salaryOn(getLocalToday('Europe/Istanbul'), history);
+                if (current > 0) await updateSettings(database, { salaryMinor: current });
+                setAppSettings(await getSettings(database));
                 setOpenSheet(null);
               } catch (err) { setRaiseError(err instanceof Error ? err.message : 'Kaydedilemedi.'); }
               finally { setSavingRaise(false); }
