@@ -4,19 +4,29 @@
 
 ## CURRENT STATE
 
-- **Tarih:** 2026-12-15
+- **Tarih:** 2026-12-16
 - **Proje:** Vardiyam
 - **Aktif branch:** `feat/tur-6`
-- **HEAD:** `0a878cb` — `fix(payroll): damga vergisi PPM + 2026 dilimleri + tazminat yeniden yapilandirma`
-- **Remote:** `origin/feat/tur-6` güncel.
+- **HEAD:** `d37dc16` — `feat(payroll): Tur 7c - asgari ücret muafiyeti, giydirilmiş brüt, Tazminat kartı yeniden tasarımı`
+- **Remote:** push gerekiyor.
 - **Çalışma ağacı:** Temiz (expo-err.txt/expo-out.txt untracked, önemsiz).
-- **Doğrulama:** tsc PASS · npm test 469/469 PASS · expo-doctor 19/20 (pre-existing splash schema).
+- **Doğrulama:** tsc PASS · payroll tests 69/69 PASS · severance tests PASS · expo-doctor NOT RUN.
 - **Cihaz kabulü:** NOT RUN.
 - **Önemli uyarı:** `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
 
 ## NEXT ACTION
 
-PR açmak için GitHub web arayüzünü kullan: `feat/tur-6` → `main`. Tur 7 ve Tur 7b tamamlandı.
+`git push origin feat/tur-6` ile remote'u güncelle, ardından GitHub web arayüzünde `feat/tur-6` → `main` PR aç. Tur 7, 7b, 7c tamamlandı.
+
+### 2026-12-16 — Tur 7c — DONE
+
+- Branch: `feat/tur-6`. Commit `d37dc16`.
+- §A4: `computeNetFromGross()` export edildi; `generateMonthlyStatement` GROSS bloğu min ücret muafiyeti ile güncellendi. mwMatrah × (ay-1) kümülatifiyle gvExemption, min(gross,mw) ile stampExemption uygulandı. 69/69 test PASS (A4-1÷4 dahil).
+- §B2b: `grossFromNet` artık `computeNetFromGross`'a devrediyor (muafiyet-bilinçli). `approximateGross` tipi `boolean`'a dönüştürüldü.
+- §B3: `analysis.tsx`'de `getAllExtraIncomes` + `getSalaryHistory` yüklendi; giydirilmiş brüt = salaryOn(exitDate) + monthly extras; NET maaşta `grossFromNet(exitYear, exitMonth)`.
+- §B5: `cumulativeTaxableForSep` state ile `calculateSeparation`'a iletildi. J testi PASS (cumul 380k → ihbar GV 13.720 TL).
+- §C1: Tazminat kartı yeniden tasarlandı: DateTimePickerField çıkış tarihi, itemize kıdem/ihbar tablosu (brüt/damga/net + brüt/GV/damga/net), soluk "Bu senaryoda ödenmez", açıklama satırı, senaryo notları, kalan süre progress bar bloğu, startDate yoksa mesaj.
+- Doğrulama: tsc PASS | payroll 69/69 PASS | severance PASS | cihaz NOT RUN.
 
 ### 2026-12-15 — Tur 7b — DONE
 
