@@ -8,10 +8,11 @@ type ResetDatabase = Pick<SQLiteDatabase, 'execAsync' | 'getFirstAsync' | 'withT
 // Delete order respects FK constraints: child tables before parent tables.
 // cycle_entries: FK to shift_cycles (CASCADE) and shift_templates (RESTRICT)
 // day_entries: FK to shift_templates (NO ACTION / implicit RESTRICT)
-const DELETE_ORDER = [
+export const DELETE_ORDER: readonly string[] = [
   'cycle_entries',
   'day_entries',
   'extra_incomes',
+  'salary_history',
   'shift_cycles',
   'shift_templates',
   'app_metadata',
@@ -21,6 +22,11 @@ const DELETE_ORDER = [
 export async function resetAllData(database: ResetDatabase): Promise<void> {
   const tables = TABLES_BY_VERSION[CURRENT_SCHEMA_VERSION];
   if (!tables) throw new Error('Geçerli şema sürümü için tablo listesi bulunamadı.');
+  const missing = tables.filter((t) => !DELETE_ORDER.includes(t));
+  if (missing.length > 0) {
+    // Yeni bir tablo eklenip buraya eklenmeyi unutulursa sıfırlama sessizce eski veriyi bırakmasın.
+    throw new Error(`Sıfırlama listesinde olmayan tablolar: ${missing.join(', ')}`);
+  }
 
   await database.execAsync('PRAGMA secure_delete = ON;');
 
