@@ -4,20 +4,37 @@
 
 ## CURRENT STATE
 
-- **Tarih:** 2026-12-12
-- **Proje:** Vardiyam (ürün adı bazı eski kayıtlarda Mesai Pusulası)
-- **Aktif branch:** `feat/tur-3`
-- **HEAD:** `227360025f012660e481216a1aa5a761d8618688` — `fix: setup start date step uses DateTimePickerField instead of TextInput` (2026-11-25)
-- **Remote karşılaştırması:** `origin/feat/tur-3` `c130afc` üzerinde; yerel HEAD remote'dan 1 commit ileride. Güncel PR/CI durumu bu incelemede doğrulanamadı.
-- **Çalışma ağacı:** Kullanıcı değişiklikleri korunuyor: `app.json`, `expo-env.d.ts` değişmiş; `eas.json` ekli. Bu dosyalar bu dokümantasyon görevinde değiştirilmedi.
-- **Gerçek durum:** Tur 3 ve Tur 4 Aşama 1–2 kodu mevcut. Otomatik kontroller HEAD `2273600` için bu oturumda çalıştırılmadı. `7dec1dd` commit açıklamasında 420/420 test, typecheck ve lint sonucu tarihî kanıt olarak kayıtlı; cihaz kabulü yapılmış sayılmaz.
-- **Cihaz kabulü:** Tur 3/4 için gerçek telefon testi, ekran görüntüsü, küçük ekran/büyük yazı ve VoiceOver/TalkBack doğrulaması mevcut kanıtlarla **NOT RUN**.
-- **Açık uyumsuzluk:** Günlük ve görev belgeleri 24 Kasım'da kalmış; checkout'taki Tur 3/4 commitleri ve UI davranışlarıyla eşleşmiyordu. Bu kayıtlar `docs/tasks/TUR-3-4.md` içinde kanıt/kabul tablosuyla uzlaştırıldı.
-- **Önemli uyarı:** Public repoya gerçek ücret/kişisel veri konmaz. `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
+- **Tarih:** 2026-12-15
+- **Proje:** Vardiyam
+- **Aktif branch:** `feat/tur-6`
+- **HEAD:** `0a878cb` — `fix(payroll): damga vergisi PPM + 2026 dilimleri + tazminat yeniden yapilandirma`
+- **Remote:** `origin/feat/tur-6` güncel.
+- **Çalışma ağacı:** Temiz (expo-err.txt/expo-out.txt untracked, önemsiz).
+- **Doğrulama:** tsc PASS · npm test 469/469 PASS · expo-doctor 19/20 (pre-existing splash schema).
+- **Cihaz kabulü:** NOT RUN.
+- **Önemli uyarı:** `main` merge, yayın ve mağaza gönderimi için kurucu onayı gerekir.
 
 ## NEXT ACTION
 
-Android telefonda aşağıdaki ilk kurulum/yeniden açılış senaryosunu izole Expo Go test profiliyle uygula; Expo Go’da daha önce Vardiyam verisi kullanılmış ve korunması gerekiyorsa açma. Vardiya kapsamındaki gelecek hafta/iki hafta aynı shift boşluklarını PASS sayma.
+PR açmak için GitHub web arayüzünü kullan: `feat/tur-6` → `main`. Tur 7 ve Tur 7b tamamlandı.
+
+### 2026-12-15 — Tur 7b — DONE
+
+- Branch: `feat/tur-6`. Commit `0a878cb` push edildi.
+- A1: `STAMP_TAX_RATE_PPM=7590` + `applyPpm()` eklendi; `index.ts` ve `severance.ts` güncellendi (10× hata düzeltildi).
+- A2: 2026 gelir vergisi dilimleri `INCOME_TAX_BRACKETS` tablosuna eklendi; `getIncomeTaxBracketsMeta()` eklendi.
+- A3 (kısmi): `MonthlyStatement` tipine `incomeTaxExemptionMinor?` ve `stampTaxExemptionMinor?` alanları eklendi; `MIN_WAGE_GROSS_MINOR` ve `getMinWageGross()` config'e eklendi. `generateMonthlyStatement`'ta muafiyet mantığı uygulanmadı (bir sonraki tura bırakıldı).
+- B1: `SeparationResult` yeniden yapılandırıldı: `severance/{gross,stamp,net}`, `notice/{days,gross,incomeTax,stamp,net}`, `totalNet`, `ceiling`.
+- B2: 4 seçenek: `EMPLOYER_NO_NOTICE`, `EMPLOYER_WITH_NOTICE`, `ENTITLED_EXIT`, `RESIGN`.
+- B5: `cumulativeTaxableMinor` parametresi eklendi (varsayılan 0).
+- B6: `noticeDays(dur: ServiceDuration)` takvim ayı bazında (<6/18/36 ay).
+- B7: 2026 H2 kıdem tavanı `provisional:true` kaldırıldı.
+- B8: `nextSeveranceMilestone` `remainingMonths`/`remainingDaysInMonth` eklendi.
+- C2: Tazminat bilgi butonu `help-circle-outline` (44×44 touch), yasal metin güncellendi.
+- C3: `accessibilityLabel` ve görünen metin "gun" → "gün" düzeltildi.
+- C4: "Resmî tatiller" chipi başlık satırından ayrı satıra taşındı; tatil sayısı rozeti eklendi; `accessibilityLabel="Resmî tatiller ve köprü önerileri"`.
+- Doğrulama: tsc PASS · 469/469 PASS · expo-doctor 19/20.
+- Eksik (bir sonraki tura): A3 `generateMonthlyStatement` muafiyet uygulama, A4 test ekstra testleri, B3 giydirilmiş brüt, B4 gelişmiş grossFromNet.
 
 ### 2026-12-12 — Durum uzlaştırması (yalnız dokümantasyon)
 
