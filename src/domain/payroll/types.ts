@@ -100,6 +100,10 @@ export type MonthlyStatement = {
   netMinor: number;
   hourlyLeaveOffsetMinutes: number;
   hourlyLeaveDeductionMinor: number;
+  /** Asgari ücret muafiyeti — gelir vergisi (0 when salaryType is NET). */
+  incomeTaxExemptionMinor?: number;
+  /** Asgari ücret muafiyeti — damga vergisi (0 when salaryType is NET). */
+  stampTaxExemptionMinor?: number;
   salarySlices?: { from: string; to: string; salaryMinor: number }[];
   /** Set when employment started within this period, e.g. "16 Kasım'da başladın · 15/30 gün" */
   startDateNote?: string;

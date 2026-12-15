@@ -6,7 +6,8 @@ import {
   HOURLY_RATE_DIVISOR,
   SGK_WORKER_RATE_BP,
   UNEMPLOYMENT_WORKER_RATE_BP,
-  STAMP_TAX_RATE_BP,
+  STAMP_TAX_RATE_PPM,
+  applyPpm,
   LEAVE_TYPES,
   ANNUAL_LEAVE_TIERS,
   SEVERANCE_CEILING_MINOR,
@@ -613,7 +614,7 @@ export function generateMonthlyStatement(
     unemploymentWorkerMinor = applyBp(grossMinor, UNEMPLOYMENT_WORKER_RATE_BP);
     const taxableMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor;
     incomeTaxMinor = calculateIncomeTax(taxableMinor, cumulativeTaxableMinor, year);
-    stampTaxMinor = applyBp(grossMinor, STAMP_TAX_RATE_BP);
+    stampTaxMinor = applyPpm(grossMinor, STAMP_TAX_RATE_PPM);
   }
 
   const netMinor = grossMinor - sgkWorkerMinor - unemploymentWorkerMinor

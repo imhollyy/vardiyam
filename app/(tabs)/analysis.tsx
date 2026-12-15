@@ -34,8 +34,10 @@ const MONTH_NAMES = [
 ];
 
 const SEPARATION_OPTIONS: { id: SeparationType; label: string }[] = [
-  { id: 'EMPLOYER_NO_NOTICE', label: 'İşveren feshetti' },
-  { id: 'ENTITLED_EXIT', label: 'Haklı çıkış' },
+  { id: 'EMPLOYER_NO_NOTICE', label: 'İhbarsız fesih' },
+  { id: 'EMPLOYER_WITH_NOTICE', label: 'İhbarlı fesih' },
+  { id: 'ENTITLED_EXIT', label: 'Emeklilik / Haklı çıkış' },
+  { id: 'RESIGN', label: 'İstifa' },
 ];
 
 function todayLocal(): string {
@@ -338,7 +340,7 @@ export default function AnalysisScreen() {
                 <View style={{ gap: 10 }}>
                   <View style={styles.stackedBar}>
                     {distItems.map((item) => (
-                      <View key={item.label} style={{ flex: item.count, backgroundColor: item.color, height: 16, borderRadius: 4 }} accessibilityLabel={`${item.label}: ${item.count} gun`} />
+                      <View key={item.label} style={{ flex: item.count, backgroundColor: item.color, height: 16, borderRadius: 4 }} accessibilityLabel={`${item.label}: ${item.count} gün`} />
                     ))}
                   </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -377,7 +379,7 @@ export default function AnalysisScreen() {
                 <View style={styles.donutRow}>
                   <ProgressDonut ratio={annualLeave.usedDays / annualLeave.earnedDays} color={shiftPalette.leave[mode].text} trailColor={shiftPalette.leave[mode].background} size={80} />
                   <View style={{ gap: 6, flex: 1 }}>
-                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{annualLeave.remainingDays} gun kaldi</Text>
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{annualLeave.remainingDays} gün kaldı</Text>
                     <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{annualLeave.usedDays} kullanıldı · {annualLeave.earnedDays} hak</Text>
                     {annualLeave.remainingDays <= 0 ? (
                       <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>İzin hakkı tükendi</Text>
@@ -388,7 +390,7 @@ export default function AnalysisScreen() {
             </>
           ) : null}
 
-          {separationResult !== null && separationResult.serviceDuration.years >= 1 ? (
+          {separationResult !== null ? (
             <>
               <SectionHeader
                 title="Tazminat Tahmini"
@@ -396,10 +398,10 @@ export default function AnalysisScreen() {
                   <Pressable
                     onPress={() => setInfoSheetOpen(true)}
                     accessibilityRole="button"
-                    accessibilityLabel="Tazminat bilgisi"
-                    style={{ padding: 4 }}
+                    accessibilityLabel="Tazminat ve ihbar hakkında bilgi"
+                    style={{ padding: 4, minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
                   >
-                    <Ionicons name="information-circle-outline" size={16} color={theme.muted} />
+                    <Ionicons name="help-circle-outline" size={20} color={theme.muted} />
                   </Pressable>
                 }
               />
@@ -421,28 +423,30 @@ export default function AnalysisScreen() {
                     ))}
                   </View>
                   <View style={{ gap: 8 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Kıdem tazminatı</Text>
-                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severancePay)}</Text>
-                    </View>
-                    {separationResult.noticePay > 0 ? (
+                    {separationResult.severance.net > 0 ? (
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Kıdem tazminatı</Text>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.severance.net)}</Text>
+                      </View>
+                    ) : null}
+                    {separationResult.notice.net > 0 ? (
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                         <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>İhbar tazminatı</Text>
-                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.noticePay)}</Text>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>{formatTryMinor(separationResult.notice.net)}</Text>
                       </View>
                     ) : null}
                     <View style={{ height: 1, backgroundColor: theme.surfaceMuted }} />
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>Toplam</Text>
+                      <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>Toplam net</Text>
                       <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.body, color: theme.ink }}>
-                        {formatTryMinor(separationResult.severancePay + separationResult.noticePay)}
+                        {formatTryMinor(separationResult.totalNet)}
                       </Text>
                     </View>
                   </View>
                   <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
                     {separationResult.serviceDuration.years} yıl
                     {separationResult.serviceDuration.months > 0 ? ` ${separationResult.serviceDuration.months} ay` : ''}{' '}
-                    hizmete göre brüt tahmini{separationResult.ceilingApplied ? ' · Tavan uygulandı' : ''}
+                    hizmete göre tahmini{separationResult.ceilingApplied ? ' · Tavan uygulandı' : ''}{separationResult.ceiling.provisional ? ' · Geçici tavan' : ''}
                   </Text>
                 </View>
               </Card>
@@ -455,7 +459,7 @@ export default function AnalysisScreen() {
               const maxNet = Math.max(...statements.map((s) => s.netMinor), 1);
               const barWidth = Math.max(8, (stmt.netMinor / maxNet) * 100);
               return (
-                <View key={i} style={styles.monthRow} accessibilityLabel={`${MONTH_NAMES[i]}: ${formatTryMinor(stmt.netMinor)}, ${stmt.workedDays} gun`}>
+                <View key={i} style={styles.monthRow} accessibilityLabel={`${MONTH_NAMES[i]}: ${formatTryMinor(stmt.netMinor)}, ${stmt.workedDays} gün`}>
                   <Text style={[styles.monthLabel, { color: theme.ink }]}>{MONTH_NAMES[i]?.slice(0, 3)}</Text>
                   <View style={styles.barContainer}>
                     <View style={[styles.bar, { width: `${barWidth}%`, backgroundColor: theme.ink }]} />
@@ -486,15 +490,15 @@ export default function AnalysisScreen() {
 
       <BottomSheet visible={infoSheetOpen} onClose={() => setInfoSheetOpen(false)}>
         <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink, marginBottom: 4 }}>Kıdem Tazminatı</Text>
-        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
-          Her tam çalışma yılı için 30 günlük brüt ücret ödenir. Belirlenen tavan aylığı ile sınırlıdır. Damga vergisi (%0,759) kesintisi yapılır.
+        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20, marginBottom: 12 }}>
+          Her tam çalışma yılı için 30 günlük brüt ücret ödenir (4857 s. İş K. m.14). Yasal tavan aylıkla sınırlıdır; damga vergisi (‰7,59) kesilerek ödenir. Hak kazanma koşulları: en az 1 yıl hizmet, işveren feshi, emeklilik, askerlik veya kadın işçi için evlilik.
         </Text>
         <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink, marginBottom: 4 }}>İhbar Tazminatı</Text>
-        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
-          4857 s. İş K. m.17 uyarınca ihbarsız işveren feshinde ödenir. Bildirim süreleri: 6 aydan az → 2 hafta, 6 ay–1,5 yıl → 4 hafta, 1,5–3 yıl → 6 hafta, 3 yıl+ → 8 hafta. Damga vergisi ve gelir vergisi uygulanır; SGK kesintisi yoktur.
+        <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20, marginBottom: 12 }}>
+          4857 s. İş K. m.17 uyarınca ihbarsız işveren feshinde ödenir. Bildirim süreleri: 6 aydan az → 2 hafta, 6 ay–1,5 yıl → 4 hafta, 1,5–3 yıl → 6 hafta, 3 yıl ve üzeri → 8 hafta. Gelir vergisi ve damga vergisi uygulanır; SGK kesintisi yoktur.
         </Text>
         <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, lineHeight: 20 }}>
-          Bu tahmin güncel maaş ve hizmet süresine göre yaklaşık değerdir. Giydirilmiş brüt ücret (ikramiye vb.) gerçek hesaplamada kullanılmalıdır.
+          Bu tahmin güncel maaş ve hizmet süresine dayanır. Giydirilmiş brüt ücret (düzenli ikramiye, yemek, yol vb.) gerçek hesaplamada kullanılmalıdır.
         </Text>
       </BottomSheet>
     </Screen>

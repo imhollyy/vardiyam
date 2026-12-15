@@ -18,16 +18,20 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
   assert.equal(d.days, 1);
 }
 
-// C: noticeDays eşikleri
+// C: noticeDays eşikleri (B6: ay bazında)
 {
-  assert.equal(noticeDays(0), 14);
-  assert.equal(noticeDays(179), 14);
-  assert.equal(noticeDays(180), 28);
-  assert.equal(noticeDays(547), 28);
-  assert.equal(noticeDays(548), 42);
-  assert.equal(noticeDays(1095), 42);
-  assert.equal(noticeDays(1096), 56);
-  assert.equal(noticeDays(3000), 56);
+  // <6 ay → 14 gün
+  assert.equal(noticeDays({ years: 0, months: 0, days: 0, totalDays: 0 }), 14);
+  assert.equal(noticeDays({ years: 0, months: 5, days: 29, totalDays: 179 }), 14);
+  // 6 ay → 28 gün
+  assert.equal(noticeDays({ years: 0, months: 6, days: 0, totalDays: 182 }), 28);
+  assert.equal(noticeDays({ years: 1, months: 5, days: 0, totalDays: 395 }), 28);
+  // 18 ay → 42 gün
+  assert.equal(noticeDays({ years: 1, months: 6, days: 0, totalDays: 548 }), 42);
+  assert.equal(noticeDays({ years: 2, months: 11, days: 0, totalDays: 1000 }), 42);
+  // 36 ay → 56 gün
+  assert.equal(noticeDays({ years: 3, months: 0, days: 0, totalDays: 1096 }), 56);
+  assert.equal(noticeDays({ years: 10, months: 0, days: 0, totalDays: 3650 }), 56);
 }
 
 // D: calculateSeparation RESIGN → 0 kıdem
@@ -38,8 +42,9 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
     grossMonthlyMinor: 5_000_000,
     separationType: 'RESIGN',
   });
-  assert.equal(r.severancePay, 0);
-  assert.equal(r.noticePay, 0);
+  assert.equal(r.severance.net, 0);
+  assert.equal(r.notice.net, 0);
+  assert.equal(r.totalNet, 0);
 }
 
 // E: calculateSeparation < 1 yıl → 0 kıdem
@@ -50,8 +55,8 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
     grossMonthlyMinor: 5_000_000,
     separationType: 'EMPLOYER_NO_NOTICE',
   });
-  assert.equal(r.severancePay, 0);
-  assert.ok(r.noticePay > 0, 'ihbar tazminati olmali');
+  assert.equal(r.severance.net, 0);
+  assert.ok(r.notice.net > 0, 'ihbar tazminati olmali');
 }
 
 // F: calculateSeparation EMPLOYER_NO_NOTICE → ihbar tazminatı var
@@ -62,9 +67,9 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
     grossMonthlyMinor: 3_000_000,
     separationType: 'EMPLOYER_NO_NOTICE',
   });
-  assert.ok(r.severancePay > 0, 'kidem tazminati > 0');
-  assert.ok(r.noticePay > 0, 'ihbar tazminati > 0 (EMPLOYER_NO_NOTICE)');
-  assert.equal(r.noticeDays, 56, '6+ yil: 8 hafta ihbar');
+  assert.ok(r.severance.net > 0, 'kidem tazminati > 0');
+  assert.ok(r.notice.net > 0, 'ihbar tazminati > 0 (EMPLOYER_NO_NOTICE)');
+  assert.equal(r.notice.days, 56, '6+ yil: 8 hafta ihbar');
 }
 
 // G: calculateSeparation ENTITLED_EXIT → ihbar tazminatı yok
@@ -75,8 +80,8 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
     grossMonthlyMinor: 3_000_000,
     separationType: 'ENTITLED_EXIT',
   });
-  assert.ok(r.severancePay > 0, 'kidem tazminati > 0');
-  assert.equal(r.noticePay, 0, 'ENTITLED_EXIT: ihbar yok');
+  assert.ok(r.severance.net > 0, 'kidem tazminati > 0');
+  assert.equal(r.notice.net, 0, 'ENTITLED_EXIT: ihbar yok');
 }
 
 // H: tavan uygulanır
@@ -88,7 +93,7 @@ import { serviceDuration, noticeDays, calculateSeparation, nextSeveranceMileston
     separationType: 'ENTITLED_EXIT',
   });
   assert.ok(r.ceilingApplied, 'tavan uygulandi olmali');
-  assert.ok(r.severancePay < 20_000_000 * 3, 'tavan limitledi');
+  assert.ok(r.severance.net < 20_000_000 * 3, 'tavan limitledi');
 }
 
 // I: nextSeveranceMilestone gün kaldı hesabı

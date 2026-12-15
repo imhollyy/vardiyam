@@ -144,21 +144,14 @@ export default function CalendarScreen() {
     );
   }
 
+  const holidayCount = days.filter((d) => d.isHoliday).length;
+
   return (
     <Screen>
       {/* Month navigation header */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <PageHeading eyebrow="TAKVİM" title={`${MONTH_NAMES[month - 1]} ${year}`} />
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Resmî tatiller"
-            onPress={() => setSheet('holidays')}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 44, borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted }}
-          >
-            <Ionicons name="flag-outline" size={16} color={theme.ink} />
-            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Resmî tatiller</Text>
-          </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Önceki ay"
@@ -177,6 +170,21 @@ export default function CalendarScreen() {
           </Pressable>
         </View>
       </View>
+      {/* Holiday chip below header */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Resmî tatiller ve köprü önerileri"
+        onPress={() => setSheet('holidays')}
+        style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 12, height: 36, borderRadius: layout.radius.control, backgroundColor: theme.surfaceMuted, marginBottom: 4 }}
+      >
+        <Ionicons name="flag-outline" size={14} color={theme.ink} />
+        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Resmî tatiller</Text>
+        {holidayCount > 0 ? (
+          <View style={{ backgroundColor: theme.accent, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1, minWidth: 20, alignItems: 'center' }}>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: theme.onInk }}>{holidayCount}</Text>
+          </View>
+        ) : null}
+      </Pressable>
 
       {/* Calendar grid with swipe */}
       <Card>
