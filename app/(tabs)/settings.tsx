@@ -31,6 +31,7 @@ import { getSettings, updateSettings } from '@/src/data/settingsRepository';
 import type { Settings, HourlyLeavePolicy } from '@/src/domain/payroll/types';
 import { HOURLY_LEAVE_POLICY } from '@/src/domain/payroll/types';
 import { formatMoneyInput, formatTryMinor, parseTryMinor } from '@/src/domain/money';
+import { parseRatePercent, isPresetRate } from '@/src/features/settings/overtimeRateInput';
 import { MoneyField } from '@/src/components/ui/MoneyField';
 import { fonts, layout } from '@/src/theme/tokens';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
@@ -180,6 +181,19 @@ const SHIFT_PATTERN_LABEL: Record<string, string> = {
   TWO_SHIFT: '2 vardiya', THREE_SHIFT: '3 vardiya',
 };
 
+const WEEKDAY_PRESETS = [2500, 5000, 7500, 10000] as const;
+const REST_DAY_PRESETS = [5000, 10000, 15000, 20000] as const;
+const HOLIDAY_PRESETS = [10000, 15000, 20000] as const;
+
+function fmtMult(bp: number): string {
+  const mult = 1 + bp / 10000;
+  if (Number.isInteger(mult)) return `${mult}×`;
+  const rounded = Math.round(mult * 100) / 100;
+  const [intPart, decPart = ''] = rounded.toFixed(2).split('.') as [string, string];
+  const trimmed = decPart.replace(/0+$/, '');
+  return trimmed ? `${intPart},${trimmed}×` : `${intPart}×`;
+}
+
 type SheetName = 'salary' | 'hourlyLeave' | 'overtime' | 'schedule' | 'raise' | null;
 
 export default function SettingsScreen() {
@@ -209,6 +223,17 @@ export default function SettingsScreen() {
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [openSheet, setOpenSheet] = useState<SheetName>(null);
+  const [weekdayBpEdit, setWeekdayBpEdit] = useState(0);
+  const [restDayBpEdit, setRestDayBpEdit] = useState(0);
+  const [holidayBpEdit, setHolidayBpEdit] = useState(0);
+  const [weekdayCustomText, setWeekdayCustomText] = useState('');
+  const [restDayCustomText, setRestDayCustomText] = useState('');
+  const [holidayCustomText, setHolidayCustomText] = useState('');
+  const [weekdayCustomOpen, setWeekdayCustomOpen] = useState(false);
+  const [restDayCustomOpen, setRestDayCustomOpen] = useState(false);
+  const [holidayCustomOpen, setHolidayCustomOpen] = useState(false);
+  const [overtimeError, setOvertimeError] = useState<string | null>(null);
+  const [savingOvertime, setSavingOvertime] = useState(false);
   const loadedOnce = useRef(false);
 
   useEffect(() => { loadedOnce.current = false; }, [database]);
@@ -274,6 +299,53 @@ export default function SettingsScreen() {
       setOpenSheet(null);
     } catch (err) { setSalaryError(err instanceof Error ? err.message : 'Kaydedilemedi.'); }
     finally { setSavingSalary(false); }
+  };
+
+  const openOvertimeSheet = () => {
+    if (!appSettings) return;
+    setWeekdayBpEdit(appSettings.weekdayExtraBp);
+    setRestDayBpEdit(appSettings.restDayExtraBp);
+    setHolidayBpEdit(appSettings.holidayExtraBp);
+    const wdCustom = !isPresetRate(appSettings.weekdayExtraBp, WEEKDAY_PRESETS);
+    const rdCustom = !isPresetRate(appSettings.restDayExtraBp, REST_DAY_PRESETS);
+    const hdCustom = !isPresetRate(appSettings.holidayExtraBp, HOLIDAY_PRESETS);
+    setWeekdayCustomOpen(wdCustom);
+    setRestDayCustomOpen(rdCustom);
+    setHolidayCustomOpen(hdCustom);
+    setWeekdayCustomText(wdCustom ? String(appSettings.weekdayExtraBp / 100) : '');
+    setRestDayCustomText(rdCustom ? String(appSettings.restDayExtraBp / 100) : '');
+    setHolidayCustomText(hdCustom ? String(appSettings.holidayExtraBp / 100) : '');
+    setOvertimeError(null);
+    setOpenSheet('overtime');
+  };
+
+  const saveOvertime = async () => {
+    let wdBp = weekdayBpEdit;
+    let rdBp = restDayBpEdit;
+    let hdBp = holidayBpEdit;
+    if (weekdayCustomOpen) {
+      const r = parseRatePercent(weekdayCustomText);
+      if (!r.ok) { setOvertimeError(r.error); return; }
+      wdBp = r.bp;
+    }
+    if (restDayCustomOpen) {
+      const r = parseRatePercent(restDayCustomText);
+      if (!r.ok) { setOvertimeError(r.error); return; }
+      rdBp = r.bp;
+    }
+    if (holidayCustomOpen) {
+      const r = parseRatePercent(holidayCustomText);
+      if (!r.ok) { setOvertimeError(r.error); return; }
+      hdBp = r.bp;
+    }
+    setSavingOvertime(true); setOvertimeError(null);
+    try {
+      await updateSettings(database, { weekdayExtraBp: wdBp, restDayExtraBp: rdBp, holidayExtraBp: hdBp });
+      const updated = await getSettings(database);
+      setAppSettings(updated);
+      setOpenSheet(null);
+    } catch (err) { setOvertimeError(err instanceof Error ? err.message : 'Kaydedilemedi.'); }
+    finally { setSavingOvertime(false); }
   };
 
   const saveSchedule = async () => {
@@ -462,23 +534,23 @@ export default function SettingsScreen() {
               <SettingsRow
                 theme={theme}
                 label="Hafta içi mesai oranı"
-                value={`%${(appSettings.weekdayExtraBp / 100).toFixed(0)}`}
-                onPress={() => setOpenSheet('overtime')}
+                value={`%${Math.round(appSettings.weekdayExtraBp / 100)}${!isPresetRate(appSettings.weekdayExtraBp, WEEKDAY_PRESETS) ? ' (Özel)' : ''}`}
+                onPress={openOvertimeSheet}
                 first
               />
               <RowSeparator theme={theme} />
               <SettingsRow
                 theme={theme}
                 label="Pazar günü çalışma oranı"
-                value={`%${(appSettings.restDayExtraBp / 100).toFixed(0)}`}
-                onPress={() => setOpenSheet('overtime')}
+                value={`%${Math.round(appSettings.restDayExtraBp / 100)}${!isPresetRate(appSettings.restDayExtraBp, REST_DAY_PRESETS) ? ' (Özel)' : ''}`}
+                onPress={openOvertimeSheet}
               />
               <RowSeparator theme={theme} />
               <SettingsRow
                 theme={theme}
                 label="Tatil/özel gün mesai oranı"
-                value={`%${(appSettings.holidayExtraBp / 100).toFixed(0)}`}
-                onPress={() => setOpenSheet('overtime')}
+                value={`%${Math.round(appSettings.holidayExtraBp / 100)}${!isPresetRate(appSettings.holidayExtraBp, HOLIDAY_PRESETS) ? ' (Özel)' : ''}`}
+                onPress={openOvertimeSheet}
                 last
               />
             </GroupCard>
@@ -658,113 +730,99 @@ export default function SettingsScreen() {
           <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.section, color: theme.ink, marginBottom: 12 }}>
             Mesai Oranları
           </Text>
-          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8 }}>
-            Hafta içi mesai oranı
-          </Text>
           {([
-            { bp: 5000, label: '%50 (1.5×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 10000, label: '%100 (2×)', description: 'Bazı iş yerlerinde uygulanan oran' },
-            { bp: 2500, label: '%25 (1.25×)', description: 'Özel sözleşme oranı' },
-          ] as const).map((opt) => {
-            const selected = appSettings.weekdayExtraBp === opt.bp;
+            {
+              label: 'Hafta içi mesai oranı',
+              presets: WEEKDAY_PRESETS as readonly number[],
+              bp: weekdayBpEdit,
+              setBp: setWeekdayBpEdit,
+              customOpen: weekdayCustomOpen,
+              setCustomOpen: setWeekdayCustomOpen,
+              customText: weekdayCustomText,
+              setCustomText: setWeekdayCustomText,
+              defaultBp: 5000,
+            },
+            {
+              label: 'Pazar günü çalışma oranı',
+              presets: REST_DAY_PRESETS as readonly number[],
+              bp: restDayBpEdit,
+              setBp: setRestDayBpEdit,
+              customOpen: restDayCustomOpen,
+              setCustomOpen: setRestDayCustomOpen,
+              customText: restDayCustomText,
+              setCustomText: setRestDayCustomText,
+              defaultBp: 10000,
+            },
+            {
+              label: 'Tatil/özel gün mesai oranı',
+              presets: HOLIDAY_PRESETS as readonly number[],
+              bp: holidayBpEdit,
+              setBp: setHolidayBpEdit,
+              customOpen: holidayCustomOpen,
+              setCustomOpen: setHolidayCustomOpen,
+              customText: holidayCustomText,
+              setCustomText: setHolidayCustomText,
+              defaultBp: 10000,
+            },
+          ].map((section, idx) => {
+            const parsedCustom = parseRatePercent(section.customText);
+            const liveCustomBp = parsedCustom.ok ? parsedCustom.bp : null;
+            const multStr = section.customOpen && liveCustomBp !== null ? fmtMult(liveCustomBp) : null;
             return (
-              <Pressable
-                key={`wd-${opt.bp}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={opt.label}
-                onPress={() => {
-                  void updateSettings(database, { weekdayExtraBp: opt.bp }).then(() =>
-                    getSettings(database).then((s) => setAppSettings(s)),
-                  );
-                }}
-                style={{
-                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
-                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-                  borderColor: selected ? theme.ink : theme.border,
-                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
-                }}
-              >
-                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
-                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
+              <View key={idx} style={{ marginBottom: 16 }}>
+                <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8 }}>
+                  {section.label}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                  {section.presets.map((p) => (
+                    <ChoiceChip
+                      key={p}
+                      label={`%${Math.round(p / 100)}`}
+                      selected={!section.customOpen && section.bp === p}
+                      onPress={() => { section.setBp(p); section.setCustomOpen(false); }}
+                    />
+                  ))}
+                  <ChoiceChip
+                    label="Özel"
+                    selected={section.customOpen}
+                    onPress={() => { if (!section.customOpen) { section.setCustomOpen(true); section.setCustomText(''); } }}
+                  />
                 </View>
-              </Pressable>
+                {section.customOpen && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <Text style={{ fontFamily: fonts.semiBold, color: theme.muted, fontSize: layout.type.body }}>%</Text>
+                    <TextInput
+                      accessibilityLabel={`${section.label} özel oran`}
+                      keyboardType="number-pad"
+                      maxLength={3}
+                      onChangeText={section.setCustomText}
+                      placeholder="0–500"
+                      placeholderTextColor={theme.muted}
+                      style={[styles.input, { flex: 1, backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink, fontFamily: fonts.medium }]}
+                      value={section.customText}
+                    />
+                    {multStr !== null && (
+                      <Text style={{ fontFamily: fonts.semiBold, color: theme.muted, fontSize: layout.type.body }}>= {multStr}</Text>
+                    )}
+                  </View>
+                )}
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => { section.setBp(section.defaultBp); section.setCustomOpen(false); section.setCustomText(''); }}
+                  style={{ alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' }}
+                >
+                  <Text style={{ fontFamily: fonts.regular, color: theme.accent, fontSize: layout.type.caption }}>
+                    Varsayılana döndür
+                  </Text>
+                </Pressable>
+              </View>
             );
-          })}
-          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
-            Pazar günü çalışma oranı
-          </Text>
-          {([
-            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu hafta tatili oranı' },
-            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
-          ] as const).map((opt) => {
-            const selected = appSettings.restDayExtraBp === opt.bp;
-            return (
-              <Pressable
-                key={`rd-${opt.bp}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={opt.label}
-                onPress={() => {
-                  void updateSettings(database, { restDayExtraBp: opt.bp }).then(() =>
-                    getSettings(database).then((s) => setAppSettings(s)),
-                  );
-                }}
-                style={{
-                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
-                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-                  borderColor: selected ? theme.ink : theme.border,
-                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
-                }}
-              >
-                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
-                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 8, marginTop: 8 }}>
-            Tatil/özel gün mesai oranı
-          </Text>
-          {([
-            { bp: 10000, label: '%100 (2×)', description: 'Türk İş Kanunu asgari oranı' },
-            { bp: 15000, label: '%150 (2.5×)', description: 'Bazı iş sözleşmelerinde uygulanan oran' },
-          ] as const).map((opt) => {
-            const selected = appSettings.holidayExtraBp === opt.bp;
-            return (
-              <Pressable
-                key={`hd-${opt.bp}`}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={opt.label}
-                onPress={() => {
-                  void updateSettings(database, { holidayExtraBp: opt.bp }).then(() =>
-                    getSettings(database).then((s) => setAppSettings(s)),
-                  );
-                }}
-                style={{
-                  flexDirection: 'row', alignItems: 'flex-start', gap: 10,
-                  borderRadius: 12, padding: 12, minHeight: 44, marginBottom: 8,
-                  borderWidth: selected ? 2 : StyleSheet.hairlineWidth,
-                  borderColor: selected ? theme.ink : theme.border,
-                  backgroundColor: selected ? theme.surfaceMuted : theme.surface,
-                }}
-              >
-                <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={20} color={selected ? theme.ink : theme.muted} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>{opt.label}</Text>
-                  <Text style={{ color: theme.muted, fontSize: layout.type.caption, marginTop: 2 }}>{opt.description}</Text>
-                </View>
-              </Pressable>
-            );
-          })}
-          <ActionButton label="Tamam" onPress={() => setOpenSheet(null)} style={{ marginTop: 8 }} />
+          }))}
+          {overtimeError ? <Text accessibilityRole="alert" style={{ fontFamily: fonts.bold, color: theme.danger, fontSize: layout.type.caption, marginTop: 4 }}>{overtimeError}</Text> : null}
+          <View style={{ gap: 10, marginTop: 12 }}>
+            <ActionButton label={savingOvertime ? 'Kaydediliyor…' : 'Kaydet'} onPress={() => void saveOvertime()} disabled={savingOvertime} />
+            <ActionButton label="Vazgeç" onPress={() => setOpenSheet(null)} variant="secondary" disabled={savingOvertime} />
+          </View>
         </BottomSheet>
       )}
 
