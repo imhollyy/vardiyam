@@ -106,10 +106,11 @@ function NativePremiumProvider({ children }: PropsWithChildren) {
           (event) => {
             if (event.productId !== PRO_PRODUCT_ID) return;
             void (async () => {
-              await event.finish();
-              await saveProUnlocked(database);
+              // Grant first; if finish fails StoreKit redelivers the transaction on next launch.
+              await saveProUnlocked(database).catch(() => undefined);
               if (!disposed) setIsPro(true);
-            })().catch(() => Alert.alert('Satın alma', 'Satın alım tamamlanamadı. Satın alımları geri yüklemeyi dene.'));
+              await event.finish().catch(() => undefined);
+            })();
           },
           (failure) => {
             if (!failure.cancelled) Alert.alert('Satın alma', 'Satın alma tamamlanamadı. Lütfen tekrar dene.');
