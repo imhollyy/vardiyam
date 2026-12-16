@@ -322,7 +322,7 @@ export default function SetupScreen() {
               })}
             </View>
             <Text style={[styles.hint, { color: theme.muted, marginTop: 10 }]}>
-              31'i seçersen 30 ve 28 gün çeken aylarda ayın son günü sayılır.
+              {'31\'i seçersen 30 ve 28 gün çeken aylarda ayın son günü sayılır.'}
             </Text>
           </Card>
         )}
