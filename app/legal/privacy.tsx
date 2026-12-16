@@ -2,7 +2,8 @@ import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
-import { APP_NAME } from '@/src/config/app';
+import * as Linking from 'expo-linking';
+import { APP_NAME, DEVELOPER_NAME, LEGAL_URLS, SUPPORT_EMAIL } from '@/src/config/app';
 import { fonts, layout } from '@/src/theme/tokens';
 import { Screen } from '@/src/components/ui/Screen';
 import { Card } from '@/src/components/ui/Card';
@@ -10,32 +11,36 @@ import { PageHeading } from '@/src/components/ui/PageHeading';
 
 const SECTIONS: { title: string; body: string }[] = [
   {
-    title: 'Genel Bakış',
-    body: `${APP_NAME}, vardiya takibi ve aylık kazanç hesaplaması yapan bir mobil uygulamadır. Gizliliğinize saygı duyar ve verilerinizi korumayı taahhüt eder.`,
+    title: 'Kısaca',
+    body: `Girdiğin maaş, vardiya, mesai ve izin bilgileri yalnızca cihazında saklanır; bize ya da başka bir şirkete gönderilmez. ${APP_NAME}'nda üyelik, kendi sunucumuz, kullanım analitiği veya çökme raporlama aracı yoktur. Geliştirici ve veri sorumlusu: ${DEVELOPER_NAME}.`,
   },
   {
-    title: 'Veri Toplama',
-    body: `${APP_NAME} hiçbir kişisel veriyi toplamaz, sunucuya göndermez veya üçüncü taraflarla paylaşmaz. Tüm veriler yalnızca cihazınızdaki yerel veritabanında saklanır.`,
+    title: 'Cihazında saklanan bilgiler',
+    body: '• Maaş, maaş türü ve günü, zam geçmişi, BES tercihi, ek gelirler\n• Çalışma düzeni, vardiyalar, işe başlama tarihi\n• Mesai, geç kalma, izin kayıtları ve notlar\n• Yıllık izin bakiyesi ve uygulama tercihleri\n\nHesaplamalar tamamen cihazında yapılır. Apple cihaz yedeklemesini açtıysan bu veriler Apple\'ın koşullarına göre o yedeğe dahil olabilir.',
   },
   {
-    title: 'Yerel Depolama',
-    body: `Uygulama SQLite veritabanı kullanır. Verileriniz:\n• Yalnızca cihazınızda tutulur\n• İnternet bağlantısı gerektirmez\n• Şifrelenmemiş olarak saklanır (cihaz güvenliğine bağlıdır)\n• Yedekleme ile dışa aktarılabilir`,
+    title: 'Şifreli yedek',
+    body: 'Yedek dosyası senin belirlediğin parolayla şifrelenir ve nereye kaydedileceğine sen karar verirsin. Parolanı bilmeyiz; unutursan yedek açılamaz.',
   },
   {
-    title: 'Üçüncü Taraf Hizmetleri',
-    body: 'Uygulama analitik, reklam veya izleme hizmeti kullanmaz. Hiçbir ağ isteği yapılmaz.',
+    title: 'Reklamlar (ücretsiz sürüm)',
+    body: 'Analiz\'i açmak için isteğe bağlı ödüllü reklam izleyebilirsin. Reklamlar Google AdMob ile gösterilir ve altyapı yalnızca "Reklam izle"ye bastığında başlar. Google; cihaz tanımlayıcıları (izin verirsen IDFA), IP adresi ve buradan çıkarılan yaklaşık konum, cihaz bilgisi, reklam etkileşimi, performans ve tanılama verilerini işleyebilir. İzleme iznini vermezsen kişiselleştirilmemiş reklam gösterilir. Maaş ve diğer kayıtların reklam hizmetine gönderilmez. Pro\'da reklam altyapısı hiç yüklenmez.',
   },
   {
-    title: 'Veri Silme',
-    body: `Verilerinizi istediğiniz zaman silebilirsiniz:\n• Ayarlar ekranından "Sıfırla" ile tüm verileri silin\n• Uygulamayı cihazınızdan kaldırarak tüm verileri silin\n\nSilinen veriler kurtarılamaz.`,
+    title: 'Satın alma (Pro)',
+    body: 'Ödeme Apple tarafından işlenir; kart bilgilerin bize ulaşmaz. Pro durumu cihazında Apple StoreKit ile doğrulanır.',
   },
   {
-    title: 'Çocukların Gizliliği',
-    body: 'Uygulama 18 yaş altı kullanıcılara yönelik değildir. Çocuklardan bilerek veri toplanmaz.',
+    title: 'Toplamadıklarımız',
+    body: 'Konum, rehber, fotoğraf, kamera, mikrofon, sağlık verisi, ad, telefon veya e-posta istemeyiz.',
   },
   {
-    title: 'Değişiklikler',
-    body: 'Bu politika uygulama güncellemeleriyle değişebilir. Önemli değişiklikler uygulama içinden bildirilir.',
+    title: 'Verilerini silme',
+    body: 'Ayarlar > "Tüm verileri sıfırla" ya da Yedekleme ve veriler > "Tüm verilerimi sil" ile cihazındaki tüm verileri kalıcı olarak silebilirsin. Uygulamayı kaldırmak da verileri siler.',
+  },
+  {
+    title: 'İletişim',
+    body: `Soruların ve KVKK kapsamındaki talepler için: ${SUPPORT_EMAIL}`,
   },
 ];
 
@@ -61,9 +66,14 @@ export default function PrivacyScreen() {
         </Card>
       ))}
 
-      <Text style={[styles.draft, { color: theme.muted }]}>
-        Bu metin taslak niteliğindedir ve hukuki danışmanlık yerine geçmez.
-      </Text>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel="Gizlilik Politikası tam metnini tarayıcıda aç"
+        onPress={() => void Linking.openURL(LEGAL_URLS.privacy)}
+        style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Text style={[styles.draft, { color: theme.muted, textDecorationLine: 'underline', fontStyle: 'normal' }]}>Tam metni tarayıcıda aç</Text>
+      </Pressable>
     </Screen>
   );
 }

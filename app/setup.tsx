@@ -82,12 +82,12 @@ const STEP_META: Record<StepId, {
   skippable?: boolean;
   skipLabel?: string;
 }> = {
-  salary:       { icon: 'cash-outline',            title: 'Aylık maaşın ne kadar?',       subtitle: 'Brüt veya net ücretini gir.' },
+  salary:       { icon: 'cash-outline',            title: 'Aylık maaşın ne kadar?',       subtitle: 'Brüt veya net ücretini gir.',                         skippable: true, skipLabel: 'Sonra gireceğim' },
   salaryType:   { icon: 'pricetag-outline',         title: 'Brüt mü, net mi?',             subtitle: 'Girdiğin ücret brüt mü, net mi?',                   skippable: true, skipLabel: 'Net (varsayılan)' },
   payday:       { icon: 'calendar-number-outline',  title: 'Maaş günün hangisi?',           subtitle: 'Ayın hangi günü maaş alıyorsun?',                  skippable: true, skipLabel: 'Ayın son günü' },
   bes:          { icon: 'shield-checkmark-outline', title: 'BES kesintisi var mı?',         subtitle: 'Bireysel emeklilik kesintisi uygulanıyor mu?',      skippable: true, skipLabel: 'Yok' },
-  schedule:     { icon: 'time-outline',             title: 'Çalışma düzenin',              subtitle: 'Vardiya düzenini ve saatlerini belirle.' },
-  currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?' },
+  schedule:     { icon: 'time-outline',             title: 'Çalışma düzenin',              subtitle: 'Vardiya düzenini ve saatlerini belirle.',             skippable: true, skipLabel: 'Pzt–Cum gündüz' },
+  currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?',             skippable: true, skipLabel: 'Atla' },
   hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kuralı',           subtitle: 'Saatlik izin aldığında ne yapılsın?',              skippable: true, skipLabel: 'Maaşımdan kesilsin' },
   startDate:    { icon: 'briefcase-outline',        title: 'İşe ne zaman başladın?',        subtitle: 'Yıllık izin, kıdem ve bu ayki maaşın için kullanılır.',  skippable: true, skipLabel: 'Atla' },
   annualLeave:  { icon: 'sunny-outline',            title: 'Kaç gün yıllık iznin var?',     subtitle: 'Bordronda ya da İK\'da görünen kalan izin günün. Buçuklu ya da eksi (avans) olabilir.', skippable: true, skipLabel: 'Bilmiyorum' },
@@ -126,6 +126,8 @@ export default function SetupScreen() {
   const canAdvance = useCallback((): boolean => {
     switch (currentStep) {
       case 'salary': {
+        // Boş bırakılabilir (Sonra gireceğim); doldurulduysa geçerli olmalı.
+        if (salary.salaryText.trim() === '') return true;
         try {
           if (parseTryMinor(salary.salaryText) <= 0) return false;
         } catch { return false; }
@@ -181,13 +183,15 @@ export default function SetupScreen() {
           : {}),
       });
       await saveShiftSchedule(database, payload.templates, payload.cycle, payload.effectiveFrom);
-      // Seed salary history with the initial salary
-      await upsertSalaryEntry(database, {
-        id: randomUUID(),
-        effectiveFrom: resolvedStartDate ?? '2020-01-01',
-        salaryMinor: payload.salaryMinor,
-        createdAt: new Date().toISOString(),
-      });
+      // Seed salary history with the initial salary (maaş atlandıysa Ayarlar'dan girilince oluşturulur)
+      if (payload.salaryMinor > 0) {
+        await upsertSalaryEntry(database, {
+          id: randomUUID(),
+          effectiveFrom: resolvedStartDate ?? '2020-01-01',
+          salaryMinor: payload.salaryMinor,
+          createdAt: new Date().toISOString(),
+        });
+      }
       await markSetupCompleted(database);
       router.replace('/(tabs)');
     } catch (e) {
@@ -208,6 +212,15 @@ export default function SetupScreen() {
 
   const handleSkip = useCallback(() => {
     switch (currentStep) {
+      case 'salary':
+        setSalary((s) => ({ ...s, salaryText: '' }));
+        break;
+      case 'schedule':
+        setSchedule(INITIAL_SCHEDULE);
+        break;
+      case 'currentShift':
+        setSchedule((s) => ({ ...s, currentShiftIndex: 0 }));
+        break;
       case 'salaryType':
         setSalary((s) => ({ ...s, salaryType: 'NET' }));
         break;
@@ -437,7 +450,7 @@ export default function SetupScreen() {
           <View style={styles.stepBody}>
             <Card>
               <CardHeader icon="receipt-outline" title="Bilgilerin" />
-              <SummaryRow label="Maaş" value={`${salary.salaryText} TL (${salary.salaryType === 'GROSS' ? 'Brüt' : 'Net'})`} theme={theme} />
+              <SummaryRow label="Maaş" value={salary.salaryText.trim() === '' ? 'Girilmedi' : `${salary.salaryText} TL (${salary.salaryType === 'GROSS' ? 'Brüt' : 'Net'})`} theme={theme} />
               <SummaryRow label="Maaş günü" value={salary.payday === PAYDAY_LAST ? 'Ayın son günü' : `Ayın ${salary.payday}. günü`} theme={theme} />
               <SummaryRow label="BES" value={salary.besEnabled ? `Evet (%${Number(salary.besRateBp) / 100})` : 'Hayır'} theme={theme} />
               <SummaryRow label="Calisma duzeni" value={WORK_SCHEDULE_LABEL[schedule.workSchedule] ?? ''} theme={theme} />

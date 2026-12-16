@@ -97,6 +97,13 @@ test('buildSetupPayload saf dönüşümü doğru üretir', () => {
   assert.equal(payload.effectiveFrom, mondayOfLocalDate('2026-11-01'));
 });
 
+test('buildSetupPayload: kurulumda maaş atlanırsa 0 kaydedilir', () => {
+  const payload = buildSetupPayload({ ...SAMPLE_DRAFT, salaryText: '' }, ['t1'], 'c1', '2026-11-24');
+  assert.equal(payload.salaryMinor, 0);
+  const spaced = buildSetupPayload({ ...SAMPLE_DRAFT, salaryText: '   ' }, ['t1'], 'c1', '2026-11-24');
+  assert.equal(spaced.salaryMinor, 0);
+});
+
 test('buildSetupPayload FIXED_DAY MON_FRI: 5 SHIFT + 2 OFF döngüsü', () => {
   const payload = buildSetupPayload(SAMPLE_DRAFT, ['t1'], 'c1', '2026-11-24');
   const kinds = payload.cycle.entries.map((e) => e.kind);

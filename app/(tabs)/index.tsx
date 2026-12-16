@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useFocusedToday } from '@/src/hooks/useFocusedToday';
@@ -8,7 +8,7 @@ import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings, updateSettings } from '@/src/data/settingsRepository';
 import { BottomSheet } from '@/src/components/ui/BottomSheet';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
-import { getStartDatePromptDismissed, saveStartDatePromptDismissed, getCoachmarkDismissed, saveCoachmarkDismissed } from '@/src/data/appPreferencesRepository';
+import { getStartDatePromptDismissed, saveStartDatePromptDismissed, getCoachmarkDismissed, saveCoachmarkDismissed, getAmountsHidden, saveAmountsHidden } from '@/src/data/appPreferencesRepository';
 import { OFFICIAL_HOLIDAYS } from '@/src/config/holidays';
 import { suggestBridgeLeaves } from '@/src/domain/holiday/suggestBridgeLeaves';
 import { getDayEntriesInRange } from '@/src/data/dayEntryRepository';
@@ -60,6 +60,21 @@ const MONTH_NAMES = [
 export default function HomeScreen() {
   const { theme, mode } = useAppTheme();
   const database = useAppDatabase();
+  // Maaş tutarını gizleme tercihi kalıcıdır: gizlendiyse uygulama açıldığında da gizli gelir.
+  // Tercih okunana kadar (null) gizli göster: açılışta tutar bir an bile görünmesin.
+  const [amountsHidden, setAmountsHidden] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    void getAmountsHidden(database).then((h) => { if (active) setAmountsHidden(h); }).catch(() => { if (active) setAmountsHidden(false); });
+    return () => { active = false; };
+  }, [database]);
+  const toggleAmountsHidden = useCallback(() => {
+    setAmountsHidden((prev) => {
+      const next = prev === false;
+      void saveAmountsHidden(database, next).catch(() => undefined);
+      return next;
+    });
+  }, [database]);
   const router = useRouter();
   const today = useFocusedToday(todayLocal);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -213,6 +228,8 @@ export default function HomeScreen() {
         <InkCard
           eyebrow={periodInfo?.label ?? 'Bu dönem tahmini'}
           amount={periodStatement ? `≈ ${formatTryMinor(periodStatement.netMinor)}` : '—'}
+          hidden={amountsHidden !== false}
+          onToggleHidden={toggleAmountsHidden}
           daysLabel={daysUntilPay !== null ? `${daysUntilPay} gün kaldı` : undefined}
           onPress={() => router.push('/(tabs)/earnings' as never)}
         >
@@ -294,7 +311,23 @@ export default function HomeScreen() {
           </View>
         )}
 
-        {/* Start-date prompt */}
+        {/* Salary prompt — kurulumda maaş atlandıysa */}
+        {settings && settings.salaryMinor <= 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Maaşını gir, Ayarlar'a git"
+            onPress={() => router.push('/(tabs)/settings' as never)}
+            style={{ backgroundColor: theme.surfaceMuted, borderRadius: layout.radius.card, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }}
+          >
+            <Ionicons accessible={false} name="cash-outline" size={18} color={theme.muted} />
+            <Text style={{ flex: 1, color: theme.muted, fontSize: layout.type.caption, lineHeight: 18 }}>
+              {'Kazanç hesabı için maaşını Ayarlar\'dan gir.'}
+            </Text>
+            <Ionicons accessible={false} name="chevron-forward" size={16} color={theme.muted} />
+          </Pressable>
+        )}
+
+                {/* Start-date prompt */}
         {!settings?.startDate && !promptDismissed && (
           <View style={{ backgroundColor: theme.surfaceMuted, borderRadius: layout.radius.card, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ionicons accessible={false} name="briefcase-outline" size={18} color={theme.muted} />

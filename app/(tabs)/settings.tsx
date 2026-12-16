@@ -39,6 +39,8 @@ import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { PageHeading } from '@/src/components/ui/PageHeading';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import { usePremium } from '@/src/features/premium/PremiumProvider';
+import * as Linking from 'expo-linking';
+import { LEGAL_URLS } from '@/src/config/app';
 import { loadAnnualLeaveBalance } from '@/src/features/leave/loadAnnualLeaveBalance';
 import { formatLeaveDays, parseLeaveDays, type AnnualLeaveBalance } from '@/src/domain/leave/annualLeaveBalance';
 import { ActionButton } from '@/src/components/ui/ActionButton';
@@ -726,6 +728,18 @@ export default function SettingsScreen() {
             theme={theme}
             label="Gizlilik Politikası"
             onPress={() => router.push('/legal/privacy' as never)}
+          />
+          <RowSeparator theme={theme} />
+          <SettingsRow
+            theme={theme}
+            label="Kullanım Koşulları"
+            onPress={() => void Linking.openURL(LEGAL_URLS.terms)}
+          />
+          <RowSeparator theme={theme} />
+          <SettingsRow
+            theme={theme}
+            label="Destek ve iletişim"
+            onPress={() => void Linking.openURL(LEGAL_URLS.support)}
             last
           />
         </GroupCard>

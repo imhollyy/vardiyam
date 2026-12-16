@@ -103,7 +103,8 @@ export function buildSetupPayload(
   cycleId: string,
   today: string,
 ): SetupSavePayload {
-  const salaryMinor = parseTryMinor(draft.salaryText);
+  // Kurulumda maaş atlanabilir: boşsa 0 kaydedilir, kullanıcı sonra Ayarlar'dan girer.
+  const salaryMinor = draft.salaryText.trim() === '' ? 0 : parseTryMinor(draft.salaryText);
   const startDate = draft.startDate || null;
 
   const templates: ShiftTemplate[] = draft.templateDrafts.map((td, i) => {
