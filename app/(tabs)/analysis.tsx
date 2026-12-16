@@ -226,7 +226,7 @@ export default function AnalysisScreen() {
       setExtras(extrasList);
       setSalaryHistory(salaryHist);
       setCumulativeTaxableForSep(cumulativeTaxable);
-      setShiftDist(computeShiftDistribution(allDays, mergedTemplateMap, yearStart, yearEnd));
+      setShiftDist(computeShiftDistribution(allDays, mergedTemplateMap, yearStart, yearEnd, todayLocal()));
       setDowOvertime(computeDayOfWeekOvertime(allDays));
       setLoaded(true);
       hasLoadedRef.current = true;
@@ -325,7 +325,7 @@ export default function AnalysisScreen() {
     { label: 'Akşam', count: shiftDist.evening, color: shiftPalette.evening[mode].background },
     { label: 'Gece', count: shiftDist.night, color: shiftPalette.night[mode].background },
     { label: 'İzin', count: shiftDist.leave, color: shiftPalette.leave[mode].background },
-    { label: 'Tatil', count: shiftDist.holiday, color: shiftPalette.holiday[mode].background },
+    { label: 'Resmî tatil', count: shiftDist.holiday, color: shiftPalette.holiday[mode].background },
   ].filter((item) => item.count > 0);
   const maxDowMin = Math.max(...dowOvertime.map((d) => d.totalMinutes), 1);
   const bestDow = dowOvertime.reduce((best, d) => (d.totalMinutes > best.totalMinutes ? d : best), dowOvertime[0] ?? { label: '', totalMinutes: 0 });
@@ -442,6 +442,7 @@ export default function AnalysisScreen() {
                       <View key={item.label} style={{ flex: item.count, backgroundColor: item.color, height: 16, borderRadius: 4 }} accessibilityLabel={`${item.label}: ${item.count} gün`} />
                     ))}
                   </View>
+                  <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>Takibe başladığın günden bugüne</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                     {distItems.map((item) => (
                       <View key={item.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -477,26 +478,26 @@ export default function AnalysisScreen() {
               <Card>
                 <View style={styles.donutRow}>
                   <ProgressDonut
-                    ratio={annualLeaveTotal > 0 ? Math.min(1, Math.max(0, annualLeave.usedDays / annualLeaveTotal)) : 1}
+                    ratio={annualLeaveTotal > 0 ? Math.min(1, Math.max(0, (annualLeave.usedDays + annualLeave.plannedDays) / annualLeaveTotal)) : 1}
                     color={shiftPalette.leave[mode].text}
                     trailColor={shiftPalette.leave[mode].background}
                     size={80}
                   />
                   <View style={{ gap: 6, flex: 1 }}>
-                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: annualLeave.remainingDays < 0 ? theme.danger : theme.ink }}>
-                      {formatLeaveDays(annualLeave.remainingDays)} kaldı
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: annualLeave.remainingAfterPlannedDays < 0 ? theme.danger : theme.ink }}>
+                      {formatLeaveDays(annualLeave.remainingAfterPlannedDays)} kaldı
                     </Text>
                     <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
                       {`${formatLeaveDays(annualLeave.usedDays)} kullanıldı · ${formatLeaveDays(annualLeaveTotal)} hak`}
                     </Text>
                     {annualLeave.plannedDays > 0 ? (
                       <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
-                        {`${formatLeaveDays(annualLeave.plannedDays)} planlı · sonrası ${formatLeaveDays(annualLeave.remainingAfterPlannedDays)}`}
+                        {`${formatLeaveDays(annualLeave.plannedDays)} ileri tarihli izin dahil`}
                       </Text>
                     ) : null}
-                    {annualLeave.remainingDays < 0 ? (
+                    {annualLeave.remainingAfterPlannedDays < 0 ? (
                       <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>Sonraki yılın izninden avans kullanıyorsun</Text>
-                    ) : annualLeave.remainingDays === 0 ? (
+                    ) : annualLeave.remainingAfterPlannedDays === 0 ? (
                       <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>İzin hakkı tükendi</Text>
                     ) : null}
                     {annualLeave.nextAccrual ? (
@@ -535,9 +536,9 @@ export default function AnalysisScreen() {
                     onPress={() => router.push('/(tabs)/settings')}
                     accessibilityRole="button"
                     accessibilityLabel="Ayarlara git"
-                    style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: layout.radius.control, backgroundColor: theme.ink }}
+                    style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: layout.radius.control, backgroundColor: theme.inverse }}
                   >
-                    <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onInk }}>Ayarlara Git</Text>
+                    <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onInverse }}>Ayarlara Git</Text>
                   </Pressable>
                 </View>
               </Card>
@@ -561,9 +562,9 @@ export default function AnalysisScreen() {
                         onPress={() => setSeparationType(opt.id)}
                         accessibilityRole="radio"
                         accessibilityState={{ checked: separationType === opt.id }}
-                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: separationType === opt.id ? theme.ink : theme.surfaceMuted }}
+                        style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: separationType === opt.id ? theme.inverse : theme.surfaceMuted }}
                       >
-                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: separationType === opt.id ? theme.onInk : theme.muted }}>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: separationType === opt.id ? theme.onInverse : theme.muted }}>
                           {opt.label}
                         </Text>
                       </Pressable>

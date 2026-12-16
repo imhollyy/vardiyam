@@ -3,9 +3,9 @@
  *
  * İki çalışma biçimi var:
  * - AÇILIŞ BAKİYESİ: Kullanıcı kurulumda ya da Ayarlar'da "şu an X gün iznim var" der.
- *   Girilen bakiye asOf gününün sonu itibarıyladır: açılış + asOf'tan SONRA gelen yıldönümü hakları
- *   − asOf'tan SONRA işaretlenen yıllık izin günleri. (Ayarlar'daki form bugünkü kalanı önerdiği için
- *   bugünün izni iki kez düşülmez.)
+ *   Bakiye: açılış + asOf'tan SONRA gelen yıldönümü hakları − asOf günü ve sonrasında takvimde
+ *   işaretlenen yıllık izin günleri. (Ayarlar'daki form, bugün ve sonrasına işaretli izinleri
+ *   geri ekleyerek önerir; böylece aynı izin iki kez düşülmez.)
  * - YASAL HESAP: Açılış bakiyesi yok ama işe başlama tarihi var. İşe başlamadan bugüne kadar
  *   dolan her hizmet yılı için yasal hak eklenir, işe başlamadan sonraki tüm izinler düşülür.
  *
@@ -44,8 +44,10 @@ export type AnnualLeaveBalance = {
   plannedDays: number;
   /** Bugün itibarıyla kalan. */
   remainingDays: number;
-  /** Planlanan izinler de düşüldükten sonra kalan. */
+  /** Planlanan izinler de düşüldükten sonra kalan. Ekranlarda ana rakam budur. */
   remainingAfterPlannedDays: number;
+  /** Bugün ve sonrasına işaretlenmiş, bakiyeden düşülen izinler (Ayarlar'daki öneri için). */
+  fromTodayDays: number;
   nextAccrual: AnnualLeaveAccrual | null;
 };
 
@@ -69,24 +71,12 @@ export function anniversaryDate(startDate: string, years: number): string {
   return `${ty}-${pad(m)}-${pad(Math.min(d, lastDay))}`;
 }
 
-function dayOfWeek(localDate: string): number {
-  const [y, m, d] = localDate.split('-').map(Number) as [number, number, number];
-  return new Date(y, m - 1, d).getDay();
-}
-
-function isWeeklyOff(localDate: string, workSchedule: WorkSchedule): boolean {
-  if (workSchedule === 'EVERY_DAY') return false;
-  const dow = dayOfWeek(localDate);
-  if (dow === 0) return true;
-  return workSchedule === 'MON_FRI' && dow === 6;
-}
-
 /**
- * Bir izin işaretinin bakiyeden kaç gün düşeceği. Hafta tatili ve resmî tatil yıllık izinden sayılmaz;
- * yarım günlük arifede en fazla yarım gün düşer.
+ * Bir izin işaretinin bakiyeden kaç gün düşeceği. Resmî tatil yıllık izinden sayılmaz; yarım günlük
+ * arifede en fazla yarım gün düşer. Hafta tatili otomatik çıkarılmaz: vardiyalı çalışanlarda
+ * cumartesi/pazar iş günü olabilir ve kullanıcı izni yalnız çalışacağı günlere işaretler.
  */
-export function leaveUseDays(use: AnnualLeaveUse, workSchedule: WorkSchedule): number {
-  if (isWeeklyOff(use.localDate, workSchedule)) return 0;
+export function leaveUseDays(use: AnnualLeaveUse, _workSchedule?: WorkSchedule): number {
   const requested = use.halfDay ? 0.5 : 1;
   if (isOfficialHoliday(use.localDate)) {
     return isHalfDayHoliday(use.localDate) ? Math.min(requested, 0.5) : 0;
@@ -144,10 +134,12 @@ export function calculateAnnualLeaveBalance(input: AnnualLeaveInput): AnnualLeav
 
   let usedDays = 0;
   let plannedDays = 0;
+  let fromTodayDays = 0;
   for (const use of uses) {
-    if (mode === 'OPENING' ? use.localDate <= countedFrom : use.localDate < countedFrom) continue;
+    if (use.localDate < countedFrom) continue;
     if (startDate && use.localDate < startDate) continue;
     const amount = leaveUseDays(use, workSchedule);
+    if (use.localDate >= today) fromTodayDays += amount;
     if (use.localDate > today) plannedDays += amount;
     else usedDays += amount;
   }
@@ -165,6 +157,7 @@ export function calculateAnnualLeaveBalance(input: AnnualLeaveInput): AnnualLeav
     plannedDays: round2(plannedDays),
     remainingDays,
     remainingAfterPlannedDays: round2(remainingDays - plannedDays),
+    fromTodayDays: round2(fromTodayDays),
     nextAccrual: startDate ? nextAccrualAfter(startDate, today, minimum20) : null,
   };
 }

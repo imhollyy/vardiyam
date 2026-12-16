@@ -122,12 +122,12 @@ export function MonthGrid({ year, month, today, dayMap, templateMap, theme, mode
                 {(otMin > 0 || leMin > 0) ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 1, marginTop: 1 }}>
                     {otMin > 0 ? (
-                      <Text style={{ fontSize: 7, fontFamily: fonts.bold, color: theme.warning, lineHeight: 9 }}>
+                      <Text style={{ fontSize: 8, fontFamily: fonts.bold, color: mode === 'dark' ? theme.onInverse : '#FFFFFF', backgroundColor: theme.warning, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
                         +{fmtMin(otMin)}
                       </Text>
                     ) : null}
                     {leMin > 0 ? (
-                      <Text style={{ fontSize: 7, fontFamily: fonts.bold, color: theme.danger, lineHeight: 9 }}>
+                      <Text style={{ fontSize: 8, fontFamily: fonts.bold, color: theme.onDanger, backgroundColor: theme.danger, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
                         −{fmtMin(leMin)}
                       </Text>
                     ) : null}

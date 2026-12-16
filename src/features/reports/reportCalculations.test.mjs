@@ -152,3 +152,19 @@ test('computePeriodDelta: rounds to integer', () => {
   // 10050 / 10000 = 0.5% -> rounds to 1
   assert.equal(computePeriodDelta(10050, 10000), 1);
 });
+
+test('computeShiftDistribution: today verilince yalnız takip başlangıcından bugüne sayar', () => {
+  const tm = new Map([['g', { startLocalTime: '08:00' }]]);
+  const mk = (localDate, status, extra = {}) => ({ localDate, status, shiftTemplateId: null, isHoliday: false, ...extra });
+  const days = [
+    mk('2026-01-01', 'HOLIDAY', { isHoliday: true }), // takipten önce → sayılmaz
+    mk('2026-12-01', 'WORKED', { shiftTemplateId: 'g' }), // takip başlangıcı
+    mk('2026-12-02', 'WORKED', { shiftTemplateId: 'g' }),
+    mk('2026-12-03', 'LEAVE', { shiftTemplateId: 'g' }),
+    mk('2026-12-31', 'HOLIDAY', { isHoliday: true }), // gelecekte → sayılmaz
+  ];
+  const d = computeShiftDistribution(days, tm, '2026-01-01', '2026-12-31', '2026-12-16');
+  assert.deepEqual(d, { day: 2, evening: 0, night: 0, leave: 1, holiday: 0 });
+  const all = computeShiftDistribution(days, tm, '2026-01-01', '2026-12-31');
+  assert.equal(all.holiday, 2);
+});

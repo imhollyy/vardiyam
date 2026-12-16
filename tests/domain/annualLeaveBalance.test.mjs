@@ -26,9 +26,8 @@ test('29 Şubat başlangıcı artık olmayan yılda 28 Şubat yıldönümü', ()
   assert.equal(anniversaryDate('2024-02-29', 4), '2028-02-29');
 });
 
-test('hafta tatili ve resmî tatil düşmez, arife en fazla yarım gün', () => {
-  assert.equal(leaveUseDays({ localDate: '2025-08-16', halfDay: false }, 'MON_FRI'), 0); // cumartesi
-  assert.equal(leaveUseDays({ localDate: '2025-08-16', halfDay: false }, 'MON_SAT'), 1);
+test('resmî tatil düşmez, arife en fazla yarım gün; hafta sonu işaretlendiyse düşer (vardiyalı)', () => {
+  assert.equal(leaveUseDays({ localDate: '2025-08-16', halfDay: false }, 'MON_FRI'), 1); // cumartesi
   assert.equal(leaveUseDays({ localDate: '2025-08-17', halfDay: false }, 'EVERY_DAY'), 1); // pazar, her gün çalışan
   assert.equal(leaveUseDays({ localDate: '2025-10-29', halfDay: false }, 'MON_FRI'), 0);
   assert.equal(leaveUseDays({ localDate: '2025-10-28', halfDay: false }, 'MON_FRI'), 0.5);
@@ -44,7 +43,7 @@ test('yasal hesap: işe başlamadan bugüne hak − kullanılan, planlanan ayrı
       { localDate: '2023-03-01', halfDay: false }, // işe başlamadan önce → sayılmaz
       { localDate: '2024-07-01', halfDay: false },
       { localDate: '2025-08-15', halfDay: true },
-      { localDate: '2025-08-16', halfDay: false },
+      { localDate: '2025-08-16', halfDay: false }, // cumartesi, işaretlendiyse düşer
       { localDate: '2025-10-29', halfDay: false },
       { localDate: '2025-10-28', halfDay: false },
       { localDate: '2027-01-04', halfDay: false },
@@ -53,14 +52,15 @@ test('yasal hesap: işe başlamadan bugüne hak − kullanılan, planlanan ayrı
   assert.equal(r.mode, 'LEGAL');
   assert.deepEqual(r.accruals.map((a) => a.date), ['2024-04-03', '2025-04-03', '2026-04-03']);
   assert.equal(r.accruedDays, 42);
-  assert.equal(r.usedDays, 2);
-  assert.equal(r.remainingDays, 40);
+  assert.equal(r.usedDays, 3);
+  assert.equal(r.remainingDays, 39);
   assert.equal(r.plannedDays, 1);
-  assert.equal(r.remainingAfterPlannedDays, 39);
+  assert.equal(r.remainingAfterPlannedDays, 38);
+  assert.equal(r.fromTodayDays, 1);
   assert.deepEqual(r.nextAccrual, { date: '2027-04-03', serviceYears: 4, days: 14 });
 });
 
-test('açılış bakiyesi: girilen bakiye + sonraki yıldönümleri − o tarihten sonraki izinler', () => {
+test('açılış bakiyesi: girilen bakiye + sonraki yıldönümleri − o gün ve sonrasındaki izinler', () => {
   const r = calculateAnnualLeaveBalance({
     ...base,
     startDate: '2023-04-03',
@@ -69,15 +69,15 @@ test('açılış bakiyesi: girilen bakiye + sonraki yıldönümleri − o tariht
     today: '2027-04-10',
     uses: [
       { localDate: '2026-12-10', halfDay: false }, // bakiyeye zaten yansımış
-      { localDate: '2026-12-16', halfDay: false }, // bakiye günün sonu itibarıyla → zaten yansımış
+      { localDate: '2026-12-16', halfDay: false }, // bakiyenin girildiği gün işaretlenen izin düşer
       { localDate: '2027-01-05', halfDay: false },
       { localDate: '2027-01-06', halfDay: true },
     ],
   });
   assert.equal(r.mode, 'OPENING');
   assert.deepEqual(r.accruals, [{ date: '2027-04-03', serviceYears: 4, days: 14 }]);
-  assert.equal(r.usedDays, 1.5);
-  assert.equal(r.remainingDays, 22.5);
+  assert.equal(r.usedDays, 2.5);
+  assert.equal(r.remainingDays, 21.5);
   assert.deepEqual(r.nextAccrual, { date: '2028-04-03', serviceYears: 5, days: 14 });
 });
 
