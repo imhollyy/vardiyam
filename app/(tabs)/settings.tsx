@@ -284,7 +284,10 @@ export default function SettingsScreen() {
 
   const openLeaveSheet = () => {
     if (!appSettings) return;
-    const current = leaveBalance ? leaveBalance.remainingDays : appSettings.annualLeaveOpeningDays ?? null;
+    // Bugün ve sonrasına işaretli izinler kaydettikten sonra yeniden düşüleceği için öneriye geri eklenir.
+    const current = leaveBalance
+      ? leaveBalance.remainingAfterPlannedDays + leaveBalance.fromTodayDays
+      : appSettings.annualLeaveOpeningDays ?? null;
     setLeaveText(current === null ? '' : String(current).replace('.', ','));
     setLeaveMin20(appSettings.annualLeaveMinimum20 ?? false);
     setLeaveError(null);
@@ -302,6 +305,7 @@ export default function SettingsScreen() {
       await updateSettings(database, {
         annualLeaveOpeningDays: days,
         annualLeaveOpeningAsOf: days === null ? null : getLocalToday('Europe/Istanbul'),
+        annualLeaveOpeningSetAt: days === null ? null : new Date().toISOString(),
         annualLeaveMinimum20: leaveMin20,
       });
       const updated = await getSettings(database);
@@ -340,7 +344,7 @@ export default function SettingsScreen() {
       setSalaryError('Maaş günü 1–31 arasında olmalı veya boş bırakın.'); return;
     }
     const payday = (paydayRaw.trim() === '' ? 'LAST' : String(paydayNum!)) as Settings['payday'];
-    const besRateBp = Math.round(Number(besRateBpRaw) * 100);
+    const besRateBp = Math.round(Number(besRateBpRaw.replace(',', '.')) * 100);
     if (besEnabledEdit && (isNaN(besRateBp) || besRateBp < 100 || besRateBp > 2500)) {
       setSalaryError('BES oranı %1–%25 arasında olmalı.'); return;
     }
@@ -484,6 +488,7 @@ export default function SettingsScreen() {
                 value={mode === 'dark'}
                 onValueChange={() => void toggleMode()}
                 trackColor={{ true: theme.accent, false: theme.border }}
+                ios_backgroundColor={theme.border}
               />
             }
           />
@@ -579,7 +584,7 @@ export default function SettingsScreen() {
               <SettingsRow
                 theme={theme}
                 label="Kalan yıllık izin"
-                value={leaveBalance ? formatLeaveDays(leaveBalance.remainingDays) : 'Girilmedi'}
+                value={leaveBalance ? formatLeaveDays(leaveBalance.remainingAfterPlannedDays) : 'Girilmedi'}
                 onPress={openLeaveSheet}
                 first last
               />
@@ -587,7 +592,7 @@ export default function SettingsScreen() {
             {leaveBalance?.nextAccrual ? (
               <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingHorizontal: 4, marginTop: 4 }}>
                 {`${leaveBalance.nextAccrual.date.split('-').reverse().join('.')} tarihinde +${leaveBalance.nextAccrual.days} gün eklenecek (${leaveBalance.nextAccrual.serviceYears}. yıl).`}
-                {leaveBalance.plannedDays > 0 ? ` Planlanan ${formatLeaveDays(leaveBalance.plannedDays)} izin sonrası: ${formatLeaveDays(leaveBalance.remainingAfterPlannedDays)}.` : ''}
+                {leaveBalance.plannedDays > 0 ? ` İleri tarihli ${formatLeaveDays(leaveBalance.plannedDays)} izin düşüldü.` : ''}
               </Text>
             ) : null}
           </>
@@ -771,12 +776,21 @@ export default function SettingsScreen() {
           ))}
         </View>
         <Field label="Maaş günü (1–31, boş = ayın sonu)" value={paydayRaw} onChangeText={setPaydayRaw} theme={theme} placeholder="Boş = ayın sonu" keyboardType="numbers-and-punctuation" maxLength={2} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 8 }}>
-          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption }}>BES aktif</Text>
-          <Switch value={besEnabledEdit} onValueChange={setBesEnabledEdit} trackColor={{ true: theme.accent }} />
+        <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6, marginTop: 4 }}>BES kesintisi</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          <ChoiceChip label="Yok" selected={!besEnabledEdit} onPress={() => setBesEnabledEdit(false)} />
+          <ChoiceChip label="Var" selected={besEnabledEdit} onPress={() => setBesEnabledEdit(true)} />
         </View>
         {besEnabledEdit && (
-          <Field label="BES oranı (%)" value={besRateBpRaw} onChangeText={setBesRateBpRaw} theme={theme} placeholder="Örn. 3" keyboardType="numbers-and-punctuation" maxLength={4} />
+          <>
+            <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6 }}>BES oranı</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              {['3', '5', '10'].map((r) => (
+                <ChoiceChip key={r} label={`%${r}`} selected={besRateBpRaw.replace(',', '.') === r} onPress={() => setBesRateBpRaw(r)} />
+              ))}
+            </View>
+            <Field label="Farklı bir oran (%)" value={besRateBpRaw} onChangeText={setBesRateBpRaw} theme={theme} placeholder="Örn. 3" keyboardType="numbers-and-punctuation" maxLength={4} />
+          </>
         )}
         <DateTimePickerField
           mode="date"
@@ -801,7 +815,7 @@ export default function SettingsScreen() {
             Yıllık İzin
           </Text>
           <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, lineHeight: 18, marginBottom: 12 }}>
-            Bugün itibarıyla kalan izin gününü gir. Bundan sonra takvimde işaretlediğin yıllık izinler düşülür, her işe giriş yıldönümünde yasal hakkın eklenir. Eksi değer, sonraki yıldan avans kullandığın anlamına gelir.
+            {'Bordronda ya da İK\'da görünen kalan izin gününü gir. Takvimde bugün ve sonrası için işaretlediğin yıllık izinler bu sayıdan düşülür; her işe giriş yıldönümünde yasal hakkın eklenir. Eksi değer, sonraki yıldan avans kullandığın anlamına gelir.'}
           </Text>
           <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6 }}>Kalan yıllık izin (gün)</Text>
           <TextInput
@@ -823,7 +837,8 @@ export default function SettingsScreen() {
               accessibilityLabel="18 yaş altı veya 50 yaş ve üstü"
               value={leaveMin20}
               onValueChange={setLeaveMin20}
-              trackColor={{ true: theme.accent }}
+              trackColor={{ true: theme.accent, false: theme.border }}
+              ios_backgroundColor={theme.border}
             />
           </View>
           {!appSettings.startDate ? (

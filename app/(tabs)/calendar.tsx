@@ -182,7 +182,7 @@ export default function CalendarScreen() {
         <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.ink }}>Resmî tatiller</Text>
         {holidayCount > 0 ? (
           <View style={{ backgroundColor: theme.accent, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 1, minWidth: 20, alignItems: 'center' }}>
-            <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: theme.onInk }}>{holidayCount}</Text>
+            <Text style={{ fontFamily: fonts.bold, fontSize: 10, color: theme.onPrimaryAction }}>{holidayCount}</Text>
           </View>
         ) : null}
       </Pressable>

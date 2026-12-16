@@ -28,16 +28,32 @@ export type ShiftDistribution = {
 /**
  * Count days by shift kind for the given DerivedDay list.
  * Only counts days within the specified start..end range (inclusive).
+ *
+ * `today` verilirse: yalnız bugüne kadarki günler ve vardiya takibinin başladığı ilk günden
+ * (şablonu çözülebilen ilk gün) itibaren sayılır. Böylece kurulumdan önceki aylardaki resmî
+ * tatiller ya da gelecekteki günler, çalışılan günlerle karşılaştırılamayacak şekilde şişmez.
  */
 export function computeShiftDistribution(
   days: readonly DerivedDay[],
   templateMap: ReadonlyMap<string, Pick<ShiftTemplate, 'startLocalTime'>>,
   periodStart: string,
   periodEnd: string,
+  today?: string,
 ): ShiftDistribution {
   const dist: ShiftDistribution = { day: 0, evening: 0, night: 0, leave: 0, holiday: 0 };
+  let from = periodStart;
+  let to = periodEnd;
+  if (today) {
+    if (today < to) to = today;
+    let trackingStart: string | null = null;
+    for (const d of days) {
+      if (d.shiftTemplateId && (trackingStart === null || d.localDate < trackingStart)) trackingStart = d.localDate;
+    }
+    if (trackingStart === null) return dist;
+    if (trackingStart > from) from = trackingStart;
+  }
   for (const d of days) {
-    if (d.localDate < periodStart || d.localDate > periodEnd) continue;
+    if (d.localDate < from || d.localDate > to) continue;
     if (d.status === 'LEAVE') { dist.leave++; continue; }
     if (d.status === 'HOLIDAY' || d.isHoliday) { dist.holiday++; continue; }
     if (d.status === 'WORKED' && d.shiftTemplateId) {

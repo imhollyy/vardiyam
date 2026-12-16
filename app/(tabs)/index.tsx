@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useFocusedToday } from '@/src/hooks/useFocusedToday';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,7 +8,7 @@ import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings, updateSettings } from '@/src/data/settingsRepository';
 import { BottomSheet } from '@/src/components/ui/BottomSheet';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
-import { getStartDatePromptDismissed, saveStartDatePromptDismissed, getCoachmarkDismissed, saveCoachmarkDismissed, getAmountsHidden, saveAmountsHidden } from '@/src/data/appPreferencesRepository';
+import { getStartDatePromptDismissed, saveStartDatePromptDismissed, getCoachmarkDismissed, saveCoachmarkDismissed } from '@/src/data/appPreferencesRepository';
 import { OFFICIAL_HOLIDAYS } from '@/src/config/holidays';
 import { suggestBridgeLeaves } from '@/src/domain/holiday/suggestBridgeLeaves';
 import { getDayEntriesInRange } from '@/src/data/dayEntryRepository';
@@ -60,21 +60,22 @@ const MONTH_NAMES = [
 export default function HomeScreen() {
   const { theme, mode } = useAppTheme();
   const database = useAppDatabase();
-  // Maaş tutarını gizleme tercihi kalıcıdır: gizlendiyse uygulama açıldığında da gizli gelir.
-  // Tercih okunana kadar (null) gizli göster: açılışta tutar bir an bile görünmesin.
-  const [amountsHidden, setAmountsHidden] = useState<boolean | null>(null);
+  // Toplum içinde kullanım: maaş her zaman gizli açılır; kullanıcı göz butonuyla görür,
+  // sayfadan ayrılınca (başka sekme, gün düzenleme, arka plan) yeniden gizlenir.
+  const [amountsHidden, setAmountsHidden] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setAmountsHidden(true);
+      return () => setAmountsHidden(true);
+    }, []),
+  );
   useEffect(() => {
-    let active = true;
-    void getAmountsHidden(database).then((h) => { if (active) setAmountsHidden(h); }).catch(() => { if (active) setAmountsHidden(false); });
-    return () => { active = false; };
-  }, [database]);
-  const toggleAmountsHidden = useCallback(() => {
-    setAmountsHidden((prev) => {
-      const next = prev === false;
-      void saveAmountsHidden(database, next).catch(() => undefined);
-      return next;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') setAmountsHidden(true);
     });
-  }, [database]);
+    return () => sub.remove();
+  }, []);
+  const toggleAmountsHidden = useCallback(() => setAmountsHidden((prev) => !prev), []);
   const router = useRouter();
   const today = useFocusedToday(todayLocal);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -228,7 +229,7 @@ export default function HomeScreen() {
         <InkCard
           eyebrow={periodInfo?.label ?? 'Bu dönem tahmini'}
           amount={periodStatement ? `≈ ${formatTryMinor(periodStatement.netMinor)}` : '—'}
-          hidden={amountsHidden !== false}
+          hidden={amountsHidden}
           onToggleHidden={toggleAmountsHidden}
           daysLabel={daysUntilPay !== null ? `${daysUntilPay} gün kaldı` : undefined}
           onPress={() => router.push('/(tabs)/earnings' as never)}
@@ -398,8 +399,8 @@ export default function HomeScreen() {
 
       {/* Home coachmark — shown once after setup */}
       {coachmarkVisible && (
-        <View style={{ position: 'absolute', bottom: 92, right: 16, maxWidth: 240, backgroundColor: theme.ink, borderRadius: layout.radius.card, padding: 14, gap: 8 }}>
-          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.body, color: theme.onInk, lineHeight: 20 }}>
+        <View style={{ position: 'absolute', bottom: 92, right: 16, maxWidth: 240, backgroundColor: theme.inverse, borderRadius: layout.radius.card, padding: 14, gap: 8 }}>
+          <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.body, color: theme.onInverse, lineHeight: 20 }}>
             Günü düzenlemek için bir güne dokun veya + düğmesine bas
           </Text>
           <Pressable
@@ -409,9 +410,9 @@ export default function HomeScreen() {
               setCoachmarkVisible(false);
               void saveCoachmarkDismissed(database, 'coachmark_home_v1');
             }}
-            style={{ alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius.control, backgroundColor: theme.onInk }}
+            style={{ alignSelf: 'flex-end', paddingHorizontal: 12, paddingVertical: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: layout.radius.control, backgroundColor: theme.onInverse }}
           >
-            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: theme.ink }}>Tamam</Text>
+            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: theme.inverse }}>Tamam</Text>
           </Pressable>
         </View>
       )}
@@ -452,7 +453,7 @@ export default function HomeScreen() {
             }}
             style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: layout.radius.control, backgroundColor: theme.accent }}
           >
-            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: theme.onInk }}>Kaydet</Text>
+            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: theme.onPrimaryAction }}>Kaydet</Text>
           </Pressable>
         </View>
       </BottomSheet>
@@ -480,7 +481,7 @@ export default function HomeScreen() {
           elevation: 6,
         })}
       >
-        <Ionicons name="add" size={28} color={theme.onInk} accessible={false} />
+        <Ionicons name="add" size={28} color={theme.onPrimaryAction} accessible={false} />
       </Pressable>
     </View>
   );

@@ -157,11 +157,3 @@ export async function clearProUnlocked(database: SQLiteDatabase): Promise<void> 
   });
 }
 
-/** Ana sayfadaki maaş tutarı gizli mi (toplum içinde kullanım için). Varsayılan: görünür. */
-export async function getAmountsHidden(database: SQLiteDatabase): Promise<boolean> {
-  return (await getMetadata(database, 'amounts_hidden')) === '1';
-}
-
-export async function saveAmountsHidden(database: SQLiteDatabase, hidden: boolean): Promise<void> {
-  await saveMetadata(database, 'amounts_hidden', hidden ? '1' : '0');
-}

@@ -299,6 +299,20 @@ export const migrations: readonly Migration[] = [
       ALTER TABLE settings ADD COLUMN annual_leave_min20 INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    // Yıllık izin bakiyesi girildikten SONRA işaretlenen izinler, tarihi geçmişte olsa da düşülsün.
+    version: 111,
+    sql: `
+      ALTER TABLE day_entries ADD COLUMN leave_marked_at TEXT;
+      ALTER TABLE settings ADD COLUMN annual_leave_opening_set_at TEXT;
+      -- Bu özellik yeni: mevcut bakiyeler o günün başında girilmiş, mevcut yıllık izinler ondan sonra
+      -- işaretlenmiş sayılır; böylece bakiyeden sonra geçmiş tarihe eklenen izinler de düşer.
+      UPDATE settings SET annual_leave_opening_set_at = annual_leave_opening_as_of || 'T00:00:00.000Z'
+        WHERE annual_leave_opening_as_of IS NOT NULL;
+      UPDATE day_entries SET leave_marked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+        WHERE leave_type = 'ANNUAL';
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

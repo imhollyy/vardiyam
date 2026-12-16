@@ -63,9 +63,9 @@ function Chip({ label, selected, onPress, theme }: {
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={{ paddingHorizontal: 14, paddingVertical: 8, minHeight: 44, borderRadius: layout.radius.control, borderWidth: selected ? 0 : 1, borderColor: theme.border, backgroundColor: selected ? theme.ink : theme.surface, alignItems: 'center', justifyContent: 'center' }}
+      style={{ paddingHorizontal: 14, paddingVertical: 8, minHeight: 44, borderRadius: layout.radius.control, borderWidth: selected ? 0 : 1, borderColor: theme.border, backgroundColor: selected ? theme.inverse : theme.surface, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: selected ? theme.onInk : theme.ink }}>
+      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: selected ? theme.onInverse : theme.ink }}>
         {label}
       </Text>
     </Pressable>
@@ -297,8 +297,8 @@ export default function DayEditScreen() {
           }}
           style={{ backgroundColor: theme.accent, paddingHorizontal: layout.screen.horizontal, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}
         >
-          <Ionicons name="information-circle-outline" size={16} color={theme.onInk} accessible={false} />
-          <Text style={{ flex: 1, fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onInk }}>
+          <Ionicons name="information-circle-outline" size={16} color={theme.onPrimaryAction} accessible={false} />
+          <Text style={{ flex: 1, fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onPrimaryAction }}>
             İzin veya mesai eklemek için bir satıra dokun
           </Text>
         </Pressable>
@@ -513,9 +513,9 @@ export default function DayEditScreen() {
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
                         onPress={() => setLeaveHalfDay(isHalf)}
-                        style={{ flex: 1, minHeight: 44, borderRadius: layout.radius.control, borderWidth: active ? 2 : 1, borderColor: active ? theme.ink : theme.border, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? theme.ink : theme.surface }}
+                        style={{ flex: 1, minHeight: 44, borderRadius: layout.radius.control, borderWidth: active ? 2 : 1, borderColor: active ? theme.ink : theme.border, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? theme.inverse : theme.surface }}
                       >
-                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: active ? theme.onInk : theme.ink }}>{label}</Text>
+                        <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: active ? theme.onInverse : theme.ink }}>{label}</Text>
                       </Pressable>
                     );
                   })}
@@ -531,8 +531,8 @@ export default function DayEditScreen() {
                 onPress={() => setLeaveDeducted((v) => !v)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 4 }}
               >
-                <View style={{ width: 22, height: 22, borderWidth: 2, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderColor: leaveDeducted ? theme.ink : theme.border, backgroundColor: leaveDeducted ? theme.ink : 'transparent' }}>
-                  {leaveDeducted && <Ionicons name="checkmark" size={14} color={theme.onInk} />}
+                <View style={{ width: 22, height: 22, borderWidth: 2, borderRadius: 6, alignItems: 'center', justifyContent: 'center', borderColor: leaveDeducted ? theme.ink : theme.border, backgroundColor: leaveDeducted ? theme.inverse : 'transparent' }}>
+                  {leaveDeducted && <Ionicons name="checkmark" size={14} color={theme.onInverse} />}
                 </View>
                 <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>Maaştan kesilsin</Text>
               </Pressable>

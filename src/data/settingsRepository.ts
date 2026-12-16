@@ -22,6 +22,7 @@ type SettingsRow = {
   annual_leave_opening_days?: number | null;
   annual_leave_opening_as_of?: string | null;
   annual_leave_min20?: number | null;
+  annual_leave_opening_set_at?: string | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -45,6 +46,7 @@ function rowToSettings(row: SettingsRow): Settings {
     annualLeaveOpeningDays: row.annual_leave_opening_days ?? null,
     annualLeaveOpeningAsOf: row.annual_leave_opening_as_of ?? null,
     annualLeaveMinimum20: row.annual_leave_min20 === 1,
+    annualLeaveOpeningSetAt: row.annual_leave_opening_set_at ?? null,
   };
 }
 
@@ -73,6 +75,7 @@ export async function updateSettings(database: SQLiteDatabase, patch: Partial<Se
   if (patch.holidayExtraBp !== undefined) { sets.push('holiday_extra_bp = ?'); values.push(patch.holidayExtraBp); }
   if (patch.annualLeaveOpeningDays !== undefined) { sets.push('annual_leave_opening_days = ?'); values.push(patch.annualLeaveOpeningDays); }
   if (patch.annualLeaveOpeningAsOf !== undefined) { sets.push('annual_leave_opening_as_of = ?'); values.push(patch.annualLeaveOpeningAsOf); }
+  if (patch.annualLeaveOpeningSetAt !== undefined) { sets.push('annual_leave_opening_set_at = ?'); values.push(patch.annualLeaveOpeningSetAt); }
   if (patch.annualLeaveMinimum20 !== undefined) { sets.push('annual_leave_min20 = ?'); values.push(patch.annualLeaveMinimum20 ? 1 : 0); }
 
   if (sets.length === 0) return;

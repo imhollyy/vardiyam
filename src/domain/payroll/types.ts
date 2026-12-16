@@ -34,6 +34,8 @@ export type Settings = {
   annualLeaveOpeningDays?: number | null;
   /** Bakiyenin girildiği tarih (YYYY-MM-DD). */
   annualLeaveOpeningAsOf?: string | null;
+  /** Bakiyenin girildiği an (ISO). Bundan sonra işaretlenen izinler, tarihi geçmişte olsa da düşülür. */
+  annualLeaveOpeningSetAt?: string | null;
   /** 18 yaş altı veya 50 yaş ve üstü: yıllık izin en az 20 gün. */
   annualLeaveMinimum20?: boolean;
 };
