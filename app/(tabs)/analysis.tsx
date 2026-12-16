@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
+import { useFocusedToday } from '@/src/hooks/useFocusedToday';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, G, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -169,7 +170,7 @@ export default function AnalysisScreen() {
   const database = useAppDatabase();
   const { isAnalysisUnlocked } = usePremium();
 
-  const today = useMemo(() => todayLocal(), []);
+  const today = useFocusedToday(todayLocal);
   const currentYear = useMemo(() => Number(today.split('-')[0]), [today]);
   const [year, setYear] = useState(currentYear);
   const [statements, setStatements] = useState<MonthlyStatement[]>([]);
@@ -182,13 +183,20 @@ export default function AnalysisScreen() {
   const [separationType, setSeparationType] = useState<SeparationType>('EMPLOYER_NO_NOTICE');
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
   const [exitDate, setExitDate] = useState<string>(() => todayLocal());
+  // Kullanıcı ayrılış tarihini elle seçmediyse "bugün"ü takip etsin.
+  const exitDateTouched = useRef(false);
+  useEffect(() => {
+    if (!exitDateTouched.current) setExitDate(today);
+  }, [today]);
   const [cumulativeTaxableForSep, setCumulativeTaxableForSep] = useState(0);
   const [salaryType, setSalaryType] = useState<'GROSS' | 'NET'>('GROSS');
   const [extras, setExtras] = useState<ExtraIncome[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryEntry[]>([]);
 
+  // İlk yüklemede yükleniyor göstergesi; sonraki odaklanmalarda içerik yerinde kalıp sessizce tazelenir.
+  const hasLoadedRef = useRef(false);
   const loadAnaliz = useCallback(async (yr: number) => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const [settings, extrasList, salaryHist] = await Promise.all([
         getSettings(database),
@@ -221,15 +229,18 @@ export default function AnalysisScreen() {
       setShiftDist(computeShiftDistribution(allDays, mergedTemplateMap, yearStart, yearEnd));
       setDowOvertime(computeDayOfWeekOvertime(allDays));
       setLoaded(true);
+      hasLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
   }, [database, currentYear]);
 
+  // Ayarlarda değişen her değer (işe başlama, maaş, maaş günü, ek gelir…) bu ekrana dönüldüğünde yansısın:
+  // her odaklanmada yeniden yükle.
   useFocusEffect(
     useCallback(() => {
-      if (!loaded) void loadAnaliz(year);
-    }, [loaded, loadAnaliz, year]),
+      void loadAnaliz(year);
+    }, [loadAnaliz, year]),
   );
 
   const handleYearChange = useCallback((direction: -1 | 1) => {
@@ -539,7 +550,7 @@ export default function AnalysisScreen() {
                     label="Çıkış tarihi"
                     value={exitDate}
                     timezone="Europe/Istanbul"
-                    onChange={(d) => { if (!startDate || d >= startDate) setExitDate(d); }}
+                    onChange={(d) => { if (!startDate || d >= startDate) { exitDateTouched.current = true; setExitDate(d); } }}
                   />
 
                   {/* Senaryo seçicisi */}

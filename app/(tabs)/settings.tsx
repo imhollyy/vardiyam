@@ -249,7 +249,7 @@ export default function SettingsScreen() {
   useEffect(() => { loadedOnce.current = false; }, [database]);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!loadedOnce.current) setLoading(true);
     try {
       const [cycles, templates, settings] = await Promise.all([
         listShiftCycles(database),
@@ -313,10 +313,9 @@ export default function SettingsScreen() {
     }
   };
 
+  // Başka ekranlarda yapılan değişiklikler (zam, vardiya değişikliği, sıfırlama…) Ayarlar'a dönünce görünsün.
   useFocusEffect(useCallback(() => {
-    if (loadedOnce.current) return;
-    loadedOnce.current = true;
-    void load();
+    void load().then(() => { loadedOnce.current = true; });
   }, [load]));
 
   const openSalarySheet = () => {
