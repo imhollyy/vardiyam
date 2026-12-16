@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { AmountText } from './AmountText';
@@ -10,9 +11,12 @@ type InkCardProps = {
   children?: React.ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Tutar gizli mi. onToggleHidden verilirse tutarın yanında göz butonu çıkar. */
+  hidden?: boolean;
+  onToggleHidden?: () => void;
 };
 
-export function InkCard({ eyebrow, amount, daysLabel, children, onPress, style }: InkCardProps) {
+export function InkCard({ eyebrow, amount, daysLabel, children, onPress, style, hidden = false, onToggleHidden }: InkCardProps) {
   const { theme, mode } = useAppTheme();
   const dayPalette = shiftPalette.day[mode];
 
@@ -28,7 +32,24 @@ export function InkCard({ eyebrow, amount, daysLabel, children, onPress, style }
           </View>
         ) : null}
       </View>
-      <AmountText value={amount} size="large" color={theme.onInk} />
+      {onToggleHidden ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ flexShrink: 1 }}>
+            <AmountText value={hidden ? '••••• ₺' : amount} size="large" color={theme.onInk} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Tutarı göster' : 'Tutarı gizle'}
+            hitSlop={8}
+            onPress={onToggleHidden}
+            style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 0.85 })}
+          >
+            <Ionicons accessible={false} name={hidden ? 'eye-off-outline' : 'eye-outline'} size={22} color={theme.onInk} />
+          </Pressable>
+        </View>
+      ) : (
+        <AmountText value={amount} size="large" color={theme.onInk} />
+      )}
       {children}
     </View>
   );
