@@ -179,7 +179,7 @@ export default function SetupScreen() {
         startDate: resolvedStartDate,
         hourlyLeavePolicy,
         ...(annualLeaveDays !== null
-          ? { annualLeaveOpeningDays: annualLeaveDays, annualLeaveOpeningAsOf: todayStr }
+          ? { annualLeaveOpeningDays: annualLeaveDays, annualLeaveOpeningAsOf: todayStr, annualLeaveOpeningSetAt: new Date().toISOString() }
           : {}),
       });
       await saveShiftSchedule(database, payload.templates, payload.cycle, payload.effectiveFrom);

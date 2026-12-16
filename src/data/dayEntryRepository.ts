@@ -77,7 +77,12 @@ export async function upsertDayEntry(
     if (patch.shiftOverrideId !== undefined) { sets.push('shift_override_id = ?'); values.push(patch.shiftOverrideId); }
     if (patch.overtimeMinutes !== undefined) { sets.push('overtime_minutes = ?'); values.push(patch.overtimeMinutes); }
     if (patch.lateEarlyMinutes !== undefined) { sets.push('late_early_minutes = ?'); values.push(patch.lateEarlyMinutes); }
-    if (patch.leaveType !== undefined) { sets.push('leave_type = ?'); values.push(patch.leaveType); }
+    if (patch.leaveType !== undefined) {
+      sets.push('leave_type = ?'); values.push(patch.leaveType);
+      // Yıllık izin yeni işaretlendiyse işaretlenme anını kaydet (bakiye hesabı için).
+      if (patch.leaveType !== 'ANNUAL') { sets.push('leave_marked_at = NULL'); }
+      else if (existing.leaveType !== 'ANNUAL') { sets.push('leave_marked_at = ?'); values.push(new Date().toISOString()); }
+    }
     if (patch.leaveHalfDay !== undefined) { sets.push('leave_half_day = ?'); values.push(patch.leaveHalfDay ? 1 : 0); }
     if (patch.leaveHours !== undefined) { sets.push('leave_hours = ?'); values.push(patch.leaveHours); }
     if (patch.deductOverride !== undefined) { sets.push('deduct_override = ?'); values.push(patch.deductOverride === null ? null : patch.deductOverride ? 1 : 0); }
@@ -86,8 +91,8 @@ export async function upsertDayEntry(
     await database.runAsync(`UPDATE day_entries SET ${sets.join(', ')} WHERE local_date = ?;`, [...values, localDate] as (string | number | null)[]);
   } else {
     await database.runAsync(
-      `INSERT INTO day_entries (local_date, shift_override_id, overtime_minutes, late_early_minutes, leave_type, leave_half_day, leave_hours, deduct_override, note)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      `INSERT INTO day_entries (local_date, shift_override_id, overtime_minutes, late_early_minutes, leave_type, leave_half_day, leave_hours, deduct_override, note, leave_marked_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
         localDate,
         patch.shiftOverrideId ?? null,
@@ -98,6 +103,7 @@ export async function upsertDayEntry(
         patch.leaveHours ?? 0,
         patch.deductOverride === undefined || patch.deductOverride === null ? null : patch.deductOverride ? 1 : 0,
         patch.note ?? null,
+        patch.leaveType === 'ANNUAL' ? new Date().toISOString() : null,
       ],
     );
   }
@@ -107,14 +113,18 @@ export async function deleteDayEntry(database: SQLiteDatabase, localDate: string
   await database.runAsync('DELETE FROM day_entries WHERE local_date = ?;', localDate);
 }
 
-/** Belirtilen tarihten itibaren işaretlenmiş yıllık izin günleri (bakiye hesabı için). */
+/**
+ * Yıllık izin günleri (bakiye hesabı için): `fromDate` ve sonrasındakiler ile, tarihi ne olursa olsun
+ * `markedAfter` anından sonra işaretlenenler.
+ */
 export async function getAnnualLeaveUses(
   database: SQLiteDatabase,
   fromDate: string,
-): Promise<{ localDate: string; halfDay: boolean }[]> {
-  const rows = await database.getAllAsync<{ local_date: string; leave_half_day: number }>(
-    "SELECT local_date, leave_half_day FROM day_entries WHERE leave_type = 'ANNUAL' AND local_date >= ? ORDER BY local_date;",
-    fromDate,
+  markedAfter: string | null = null,
+): Promise<{ localDate: string; halfDay: boolean; markedAt: string | null }[]> {
+  const rows = await database.getAllAsync<{ local_date: string; leave_half_day: number; leave_marked_at: string | null }>(
+    "SELECT local_date, leave_half_day, leave_marked_at FROM day_entries WHERE leave_type = 'ANNUAL' AND (local_date >= ? OR (? IS NOT NULL AND leave_marked_at > ?)) ORDER BY local_date;",
+    fromDate, markedAfter, markedAfter,
   );
-  return rows.map((r) => ({ localDate: r.local_date, halfDay: r.leave_half_day === 1 }));
+  return rows.map((r) => ({ localDate: r.local_date, halfDay: r.leave_half_day === 1, markedAt: r.leave_marked_at ?? null }));
 }

@@ -56,3 +56,27 @@ test('bakiye: takvimdeki yıllık izinler veritabanından okunup düşülür', a
     assert.equal(b.remainingDays, 8.5);
   } finally { sqlite.close(); }
 });
+
+test('geçmiş tarihe sonradan işaretlenen yıllık izin veritabanından okunup düşülür', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  try {
+    const db = adapter(sqlite);
+    await initializeDatabase(db);
+    await updateSettings(db, {
+      workSchedule: 'MON_FRI', startDate: '2023-04-03',
+      annualLeaveOpeningDays: 10, annualLeaveOpeningAsOf: '2026-12-16', annualLeaveOpeningSetAt: '2000-01-01T00:00:00.000Z',
+    });
+    const leave = { shiftOverrideId: null, overtimeMinutes: 0, lateEarlyMinutes: 0, leaveType: 'ANNUAL', leaveHalfDay: false, leaveHours: 0, deductOverride: null, note: null };
+    await upsertDayEntry(db, '2026-12-01', leave); // yeni kayıt (INSERT)
+    await upsertDayEntry(db, '2026-12-02', { ...leave, leaveType: null }); // önce başka kayıt
+    await upsertDayEntry(db, '2026-12-02', { leaveType: 'ANNUAL' }); // sonra izne çevrildi (UPDATE)
+    const s = await getSettings(db);
+    assert.equal(s.annualLeaveOpeningSetAt, '2000-01-01T00:00:00.000Z');
+    const b = await loadAnnualLeaveBalance(db, s, '2026-12-16');
+    assert.equal(b.usedDays, 2);
+    assert.equal(b.remainingAfterPlannedDays, 8);
+    await upsertDayEntry(db, '2026-12-02', { leaveType: null }); // izin kaldırıldı
+    const b2 = await loadAnnualLeaveBalance(db, await getSettings(db), '2026-12-16');
+    assert.equal(b2.remainingAfterPlannedDays, 9);
+  } finally { sqlite.close(); }
+});

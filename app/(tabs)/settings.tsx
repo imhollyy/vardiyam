@@ -305,6 +305,7 @@ export default function SettingsScreen() {
       await updateSettings(database, {
         annualLeaveOpeningDays: days,
         annualLeaveOpeningAsOf: days === null ? null : getLocalToday('Europe/Istanbul'),
+        annualLeaveOpeningSetAt: days === null ? null : new Date().toISOString(),
         annualLeaveMinimum20: leaveMin20,
       });
       const updated = await getSettings(database);

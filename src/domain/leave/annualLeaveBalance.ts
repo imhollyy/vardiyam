@@ -3,8 +3,8 @@
  *
  * İki çalışma biçimi var:
  * - AÇILIŞ BAKİYESİ: Kullanıcı kurulumda ya da Ayarlar'da "şu an X gün iznim var" der.
- *   Bakiye: açılış + asOf'tan SONRA gelen yıldönümü hakları − asOf günü ve sonrasında takvimde
- *   işaretlenen yıllık izin günleri. (Ayarlar'daki form, bugün ve sonrasına işaretli izinleri
+ *   Bakiye: açılış + asOf'tan SONRA gelen yıldönümü hakları − (asOf günü ve sonrasına işaretli izinler
+ *   + bakiye girildikten SONRA işaretlenen geçmiş tarihli izinler). (Ayarlar'daki form, bugün ve sonrasına işaretli izinleri
  *   geri ekleyerek önerir; böylece aynı izin iki kez düşülmez.)
  * - YASAL HESAP: Açılış bakiyesi yok ama işe başlama tarihi var. İşe başlamadan bugüne kadar
  *   dolan her hizmet yılı için yasal hak eklenir, işe başlamadan sonraki tüm izinler düşülür.
@@ -14,7 +14,8 @@
 import { isHalfDayHoliday, isOfficialHoliday } from '../../config/holidays.ts';
 import type { WorkSchedule } from '../payroll/types.ts';
 
-export type AnnualLeaveUse = { localDate: string; halfDay: boolean };
+/** markedAt: iznin uygulamada işaretlendiği an (ISO); eski kayıtlarda null. */
+export type AnnualLeaveUse = { localDate: string; halfDay: boolean; markedAt?: string | null };
 
 export type AnnualLeaveAccrual = { date: string; serviceYears: number; days: number };
 
@@ -24,6 +25,8 @@ export type AnnualLeaveInput = {
   openingDays: number | null;
   /** Bakiyenin girildiği tarih. */
   openingAsOf: string | null;
+  /** Bakiyenin girildiği an (ISO). Bundan sonra işaretlenen izinler tarihine bakılmadan düşülür. */
+  openingSetAt?: string | null;
   /** 18 yaşından küçük veya 50 yaş ve üstü: yıllık izin en az 20 gün. */
   minimum20: boolean;
   workSchedule: WorkSchedule;
@@ -111,6 +114,7 @@ const round2 = (x: number) => Math.round(x * 100) / 100;
 
 export function calculateAnnualLeaveBalance(input: AnnualLeaveInput): AnnualLeaveBalance | null {
   const { startDate, openingDays, openingAsOf, minimum20, workSchedule, today, uses } = input;
+  const openingSetAt = input.openingSetAt ?? null;
 
   let mode: AnnualLeaveBalance['mode'];
   let countedFrom: string;
@@ -136,7 +140,8 @@ export function calculateAnnualLeaveBalance(input: AnnualLeaveInput): AnnualLeav
   let plannedDays = 0;
   let fromTodayDays = 0;
   for (const use of uses) {
-    if (use.localDate < countedFrom) continue;
+    const markedAfterOpening = mode === 'OPENING' && openingSetAt !== null && !!use.markedAt && use.markedAt > openingSetAt;
+    if (use.localDate < countedFrom && !markedAfterOpening) continue;
     if (startDate && use.localDate < startDate) continue;
     const amount = leaveUseDays(use, workSchedule);
     if (use.localDate >= today) fromTodayDays += amount;

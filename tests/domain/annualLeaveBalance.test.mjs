@@ -126,3 +126,23 @@ test('gün biçimi', () => {
   assert.equal(formatLeaveDays(12.5), '12,5 gün');
   assert.equal(formatLeaveDays(-3), '−3 gün');
 });
+
+test('bakiye girildikten SONRA geçmiş tarihe işaretlenen izin düşer; önce işaretlenmiş olan düşmez', () => {
+  const r = calculateAnnualLeaveBalance({
+    ...base,
+    startDate: '2023-04-03',
+    openingDays: 10,
+    openingAsOf: '2026-12-16',
+    openingSetAt: '2026-12-16T15:00:00.000Z',
+    today: '2026-12-16',
+    uses: [
+      { localDate: '2026-12-01', halfDay: false, markedAt: '2026-12-02T08:00:00.000Z' }, // bakiyeden önce işaretlendi → dahil sayılır
+      { localDate: '2026-12-08', halfDay: false, markedAt: '2026-12-16T19:00:00.000Z' }, // bakiyeden sonra işaretlendi → düşer
+      { localDate: '2026-12-09', halfDay: true, markedAt: '2026-12-16T19:01:00.000Z' },
+      { localDate: '2026-12-10', halfDay: false, markedAt: null }, // eski kayıt → düşmez
+    ],
+  });
+  assert.equal(r.usedDays, 1.5);
+  assert.equal(r.remainingAfterPlannedDays, 8.5);
+  assert.equal(r.fromTodayDays, 0);
+});
