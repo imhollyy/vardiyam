@@ -291,6 +291,14 @@ export const migrations: readonly Migration[] = [
       UPDATE settings SET holiday_extra_bp = 10000;
     `,
   },
+  {
+    version: 110,
+    sql: `
+      ALTER TABLE settings ADD COLUMN annual_leave_opening_days REAL;
+      ALTER TABLE settings ADD COLUMN annual_leave_opening_as_of TEXT;
+      ALTER TABLE settings ADD COLUMN annual_leave_min20 INTEGER NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = migrations.at(-1)?.version ?? 0;

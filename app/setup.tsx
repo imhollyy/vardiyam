@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -28,8 +28,9 @@ import { ChoiceGroup } from '@/src/components/ui/ChoiceChip';
 import { MoneyField } from '@/src/components/ui/MoneyField';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { PageHeading } from '@/src/components/ui/PageHeading';
+import { formatLeaveDays, parseLeaveDays } from '@/src/domain/leave/annualLeaveBalance';
 
-type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'startDate' | 'summary';
+type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'startDate' | 'annualLeave' | 'summary';
 
 const BES_RATE_OPTIONS: { value: string; label: string }[] = [
   { value: '300', label: '%3 (varsayılan)' },
@@ -89,6 +90,7 @@ const STEP_META: Record<StepId, {
   currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?' },
   hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kurali',           subtitle: 'Saatlik izin aldiginda ne yapilsın?',              skippable: true, skipLabel: 'Maasimdan kesilsin' },
   startDate:    { icon: 'briefcase-outline',        title: 'İşe ne zaman başladın?',        subtitle: 'Yıllık izin, kıdem ve bu ayki maaşın için kullanılır.',  skippable: true, skipLabel: 'Atla' },
+  annualLeave:  { icon: 'sunny-outline',            title: 'Kaç gün yıllık iznin var?',     subtitle: 'Bordronda ya da İK\'da görünen kalan izin günün. Buçuklu ya da eksi (avans) olabilir.', skippable: true, skipLabel: 'Bilmiyorum' },
   summary:      { icon: 'checkmark-circle-outline', title: 'Hazir!',                       subtitle: 'Bilgilerin dogru mu? Son bir goz at.' },
 };
 
@@ -101,6 +103,7 @@ export default function SetupScreen() {
   const [schedule, setSchedule] = useState<ScheduleEditorValue>(INITIAL_SCHEDULE);
   const [hourlyLeavePolicy, setHourlyLeavePolicy] = useState<HourlyLeavePolicy>(HOURLY_LEAVE_POLICY.BASE_PAY);
   const [startDate, setStartDate] = useState('');
+  const [annualLeaveText, setAnnualLeaveText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,7 +112,7 @@ export default function SetupScreen() {
     if (schedule.shiftPattern === 'TWO_SHIFT' || schedule.shiftPattern === 'THREE_SHIFT') {
       list.push('currentShift');
     }
-    list.push('hourlyLeave', 'startDate', 'summary');
+    list.push('hourlyLeave', 'startDate', 'annualLeave', 'summary');
     return list;
   }, [schedule.shiftPattern]);
 
@@ -130,9 +133,11 @@ export default function SetupScreen() {
       }
       case 'schedule':
         return isScheduleValueValid(schedule);
+      case 'annualLeave':
+        return annualLeaveText.trim() === '' || parseLeaveDays(annualLeaveText) !== null;
       default: return true;
     }
-  }, [currentStep, salary.salaryText, schedule]);
+  }, [currentStep, salary.salaryText, schedule, annualLeaveText]);
 
   const handleFinish = useCallback(async () => {
     setSaving(true);
@@ -143,6 +148,7 @@ export default function SetupScreen() {
       const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       const templateIds = schedule.templateDrafts.map(() => randomUUID());
       const resolvedStartDate = startDate || null;
+      const annualLeaveDays = annualLeaveText.trim() === '' ? null : parseLeaveDays(annualLeaveText);
       const payload = buildSetupPayload(
         {
           salaryText: salary.salaryText,
@@ -170,6 +176,9 @@ export default function SetupScreen() {
         besRateBp: payload.besRateBp,
         startDate: resolvedStartDate,
         hourlyLeavePolicy,
+        ...(annualLeaveDays !== null
+          ? { annualLeaveOpeningDays: annualLeaveDays, annualLeaveOpeningAsOf: todayStr }
+          : {}),
       });
       await saveShiftSchedule(database, payload.templates, payload.cycle, payload.effectiveFrom);
       // Seed salary history with the initial salary
@@ -186,7 +195,7 @@ export default function SetupScreen() {
     } finally {
       setSaving(false);
     }
-  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate]);
+  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate, annualLeaveText]);
 
   const handleNext = useCallback(() => {
     if (isLast) { void handleFinish(); }
@@ -213,6 +222,9 @@ export default function SetupScreen() {
         break;
       case 'startDate':
         setStartDate('');
+        break;
+      case 'annualLeave':
+        setAnnualLeaveText('');
         break;
       default: break;
     }
@@ -400,6 +412,36 @@ export default function SetupScreen() {
           </Card>
         )}
 
+        {currentStep === 'annualLeave' && (
+          <Card>
+            <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6 }}>Kalan yıllık izin (gün)</Text>
+            <TextInput
+              accessibilityLabel="Kalan yıllık izin günü"
+              keyboardType="numbers-and-punctuation"
+              maxLength={6}
+              onChangeText={setAnnualLeaveText}
+              placeholder="Örn. 12 veya 7,5"
+              placeholderTextColor={theme.muted}
+              value={annualLeaveText}
+              style={{
+                minHeight: 48, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14,
+                fontSize: layout.type.body, fontFamily: fonts.medium,
+                backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink,
+              }}
+            />
+            {annualLeaveText.trim() !== '' && parseLeaveDays(annualLeaveText) === null ? (
+              <Text accessibilityRole="alert" style={{ fontFamily: fonts.bold, color: theme.danger, fontSize: layout.type.caption, marginTop: 6 }}>
+                Geçerli bir gün sayısı gir (ör. 12, 7,5 veya -2).
+              </Text>
+            ) : null}
+            <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, marginTop: 8, lineHeight: 18 }}>
+              {startDate
+                ? 'Takvimde işaretlediğin yıllık izinler bu bakiyeden düşer; her işe giriş yıldönümünde yasal hakkın otomatik eklenir. Boş bırakırsan bakiye işe başlama tarihine göre yasal olarak hesaplanır.'
+                : 'Takvimde işaretlediğin yıllık izinler bu bakiyeden düşer. Yıldönümünde yeni hakkın otomatik eklenmesi için işe başlama tarihini de girmen gerekir.'}
+            </Text>
+          </Card>
+        )}
+
         {currentStep === 'summary' && (
           <View style={styles.stepBody}>
             <Card>
@@ -412,6 +454,15 @@ export default function SetupScreen() {
               {schedule.templateDrafts.map((td, i) => (
                 <SummaryRow key={i} label={td.name} value={`${td.startLocalTime} – ${td.endLocalTime}`} theme={theme} />
               ))}
+              <SummaryRow
+                label="Yıllık izin"
+                value={(() => {
+                  const d = annualLeaveText.trim() === '' ? null : parseLeaveDays(annualLeaveText);
+                  if (d !== null) return formatLeaveDays(d);
+                  return startDate ? 'Yasal hesap' : 'Girilmedi';
+                })()}
+                theme={theme}
+              />
               <SummaryRow
                 label="Saatlik izin"
                 value={hourlyLeavePolicy === HOURLY_LEAVE_POLICY.OVERTIME_FIRST ? 'Once mesaiden dusulsun' : 'Maasimdan kesilsin'}

@@ -19,6 +19,9 @@ type SettingsRow = {
   weekday_extra_bp: number | null;
   rest_day_extra_bp: number | null;
   holiday_extra_bp: number | null;
+  annual_leave_opening_days?: number | null;
+  annual_leave_opening_as_of?: string | null;
+  annual_leave_min20?: number | null;
 };
 
 function rowToSettings(row: SettingsRow): Settings {
@@ -39,6 +42,9 @@ function rowToSettings(row: SettingsRow): Settings {
     weekdayExtraBp: row.weekday_extra_bp ?? Math.max(0, (row.weekday_overtime_rate_bp ?? 15000) - 10000),
     restDayExtraBp: row.rest_day_extra_bp ?? 10000,
     holidayExtraBp: row.holiday_extra_bp ?? 10000,
+    annualLeaveOpeningDays: row.annual_leave_opening_days ?? null,
+    annualLeaveOpeningAsOf: row.annual_leave_opening_as_of ?? null,
+    annualLeaveMinimum20: row.annual_leave_min20 === 1,
   };
 }
 
@@ -65,6 +71,9 @@ export async function updateSettings(database: SQLiteDatabase, patch: Partial<Se
   if (patch.weekdayExtraBp !== undefined) { sets.push('weekday_extra_bp = ?'); values.push(patch.weekdayExtraBp); }
   if (patch.restDayExtraBp !== undefined) { sets.push('rest_day_extra_bp = ?'); values.push(patch.restDayExtraBp); }
   if (patch.holidayExtraBp !== undefined) { sets.push('holiday_extra_bp = ?'); values.push(patch.holidayExtraBp); }
+  if (patch.annualLeaveOpeningDays !== undefined) { sets.push('annual_leave_opening_days = ?'); values.push(patch.annualLeaveOpeningDays); }
+  if (patch.annualLeaveOpeningAsOf !== undefined) { sets.push('annual_leave_opening_as_of = ?'); values.push(patch.annualLeaveOpeningAsOf); }
+  if (patch.annualLeaveMinimum20 !== undefined) { sets.push('annual_leave_min20 = ?'); values.push(patch.annualLeaveMinimum20 ? 1 : 0); }
 
   if (sets.length === 0) return;
   await database.runAsync(`UPDATE settings SET ${sets.join(', ')} WHERE id = 1;`, values as (string | number | null)[]);

@@ -8,7 +8,9 @@ import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
 import { getAllExtraIncomes } from '@/src/data/extraIncomeRepository';
 import { getSalaryHistory } from '@/src/data/salaryHistoryRepository';
-import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHistoryEntry, getPayPeriod, calculateAnnualLeave } from '@/src/domain/payroll/index';
+import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHistoryEntry, getPayPeriod } from '@/src/domain/payroll/index';
+import { loadAnnualLeaveBalance } from '@/src/features/leave/loadAnnualLeaveBalance';
+import { formatLeaveDays, type AnnualLeaveBalance } from '@/src/domain/leave/annualLeaveBalance';
 import { salaryOn } from '@/src/domain/payroll/salaryHistory';
 import { calculateSeparation, grossFromNet, nextSeveranceMilestone, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
@@ -248,10 +250,24 @@ export default function AnalysisScreen() {
   const overtimeValues = statements.map((s) => s.scheduledOvertimeMinutes + s.manualOvertimeMinutes);
   const monthLabels = statements.map((_, i) => MONTH_NAMES[i]?.slice(0, 3) ?? '');
 
-  const annualLeave = useMemo(() => {
-    if (!startDate) return null;
-    return calculateAnnualLeave(startDate, today, 0);
-  }, [startDate, today]);
+  // Yıllık izin bakiyesi takvimdeki işaretlerle değişir: her odaklanmada yeniden hesapla.
+  const [annualLeave, setAnnualLeave] = useState<AnnualLeaveBalance | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void (async () => {
+        try {
+          const s = await getSettings(database);
+          const b = await loadAnnualLeaveBalance(database, s, today);
+          if (active) setAnnualLeave(b);
+        } catch {
+          if (active) setAnnualLeave(null);
+        }
+      })();
+      return () => { active = false; };
+    }, [database, today]),
+  );
+  const annualLeaveTotal = annualLeave ? annualLeave.openingDays + annualLeave.accruedDays : 0;
 
   const separationGrossMinor = useMemo((): number => {
     const baseGross = salaryHistory.length > 0 ? (salaryOn(exitDate, salaryHistory) ?? grossMinor) : grossMinor;
@@ -444,17 +460,38 @@ export default function AnalysisScreen() {
             </>
           ) : null}
 
-          {annualLeave && annualLeave.earnedDays > 0 ? (
+          {annualLeave ? (
             <>
               <SectionHeader title="Yıllık İzin" />
               <Card>
                 <View style={styles.donutRow}>
-                  <ProgressDonut ratio={annualLeave.usedDays / annualLeave.earnedDays} color={shiftPalette.leave[mode].text} trailColor={shiftPalette.leave[mode].background} size={80} />
+                  <ProgressDonut
+                    ratio={annualLeaveTotal > 0 ? Math.min(1, Math.max(0, annualLeave.usedDays / annualLeaveTotal)) : 1}
+                    color={shiftPalette.leave[mode].text}
+                    trailColor={shiftPalette.leave[mode].background}
+                    size={80}
+                  />
                   <View style={{ gap: 6, flex: 1 }}>
-                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{annualLeave.remainingDays} gün kaldı</Text>
-                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{annualLeave.usedDays} kullanıldı · {annualLeave.earnedDays} hak</Text>
-                    {annualLeave.remainingDays <= 0 ? (
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: annualLeave.remainingDays < 0 ? theme.danger : theme.ink }}>
+                      {formatLeaveDays(annualLeave.remainingDays)} kaldı
+                    </Text>
+                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                      {`${formatLeaveDays(annualLeave.usedDays)} kullanıldı · ${formatLeaveDays(annualLeaveTotal)} hak`}
+                    </Text>
+                    {annualLeave.plannedDays > 0 ? (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                        {`${formatLeaveDays(annualLeave.plannedDays)} planlı · sonrası ${formatLeaveDays(annualLeave.remainingAfterPlannedDays)}`}
+                      </Text>
+                    ) : null}
+                    {annualLeave.remainingDays < 0 ? (
+                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>Sonraki yılın izninden avans kullanıyorsun</Text>
+                    ) : annualLeave.remainingDays === 0 ? (
                       <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>İzin hakkı tükendi</Text>
+                    ) : null}
+                    {annualLeave.nextAccrual ? (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                        {`${annualLeave.nextAccrual.date.split('-').reverse().join('.')} · +${annualLeave.nextAccrual.days} gün eklenecek`}
+                      </Text>
                     ) : null}
                   </View>
                 </View>
