@@ -24,7 +24,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Ödüllü reklam (ücretsiz sürüm)',
-    body: 'Reklam izlemeyi seçtiğinde Google LLC (AdMob); cihaz tanımlayıcıları (izin verirsen IDFA), IP adresi, cihaz bilgisi, reklam etkileşim ve tanılama verilerini reklamı göstermek, ölçmek ve dolandırıcılığı önlemek için işler; veriler yurt dışındaki sunuculara aktarılabilir. Kişiselleştirilmiş reklam ve izleme için hukuki sebep açık rızandır (m.5/1); kişiselleştirilmemiş reklam için meşru menfaattir (m.5/2-f). Reklam izlemezsen veya Pro kullanıyorsan aktarım olmaz.',
+    body: 'Reklam izlemeyi seçtiğinde Google LLC (AdMob); cihaz tanımlayıcıları (izin verirsen IDFA), IP adresi ve buradan çıkarılan yaklaşık konum, cihaz bilgisi, reklam etkileşim, performans ve tanılama verilerini reklamı göstermek, ölçmek ve dolandırıcılığı önlemek için işler; veriler yurt dışındaki sunuculara aktarılabilir. Kişiselleştirilmiş reklam ve izleme için hukuki sebep açık rızandır (m.5/1); kişiselleştirilmemiş reklam için meşru menfaattir (m.5/2-f). Reklam izlemezsen veya Pro kullanıyorsan aktarım olmaz.',
   },
   {
     title: 'Saklama süresi',

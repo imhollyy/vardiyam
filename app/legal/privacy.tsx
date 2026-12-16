@@ -24,7 +24,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Reklamlar (ücretsiz sürüm)',
-    body: 'Analiz\'i açmak için isteğe bağlı ödüllü reklam izleyebilirsin. Reklamlar Google AdMob ile gösterilir ve altyapı yalnızca "Reklam izle"ye bastığında başlar. Google; cihaz tanımlayıcıları (izin verirsen IDFA), IP adresi, cihaz bilgisi, reklam etkileşimi ve tanılama verilerini işleyebilir. İzleme iznini vermezsen kişiselleştirilmemiş reklam gösterilir. Maaş ve diğer kayıtların reklam hizmetine gönderilmez. Pro\'da reklam altyapısı hiç yüklenmez.',
+    body: 'Analiz\'i açmak için isteğe bağlı ödüllü reklam izleyebilirsin. Reklamlar Google AdMob ile gösterilir ve altyapı yalnızca "Reklam izle"ye bastığında başlar. Google; cihaz tanımlayıcıları (izin verirsen IDFA), IP adresi ve buradan çıkarılan yaklaşık konum, cihaz bilgisi, reklam etkileşimi, performans ve tanılama verilerini işleyebilir. İzleme iznini vermezsen kişiselleştirilmemiş reklam gösterilir. Maaş ve diğer kayıtların reklam hizmetine gönderilmez. Pro\'da reklam altyapısı hiç yüklenmez.',
   },
   {
     title: 'Satın alma (Pro)',
