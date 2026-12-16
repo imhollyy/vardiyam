@@ -106,3 +106,15 @@ export async function upsertDayEntry(
 export async function deleteDayEntry(database: SQLiteDatabase, localDate: string): Promise<void> {
   await database.runAsync('DELETE FROM day_entries WHERE local_date = ?;', localDate);
 }
+
+/** Belirtilen tarihten itibaren işaretlenmiş yıllık izin günleri (bakiye hesabı için). */
+export async function getAnnualLeaveUses(
+  database: SQLiteDatabase,
+  fromDate: string,
+): Promise<{ localDate: string; halfDay: boolean }[]> {
+  const rows = await database.getAllAsync<{ local_date: string; leave_half_day: number }>(
+    "SELECT local_date, leave_half_day FROM day_entries WHERE leave_type = 'ANNUAL' AND local_date >= ? ORDER BY local_date;",
+    fromDate,
+  );
+  return rows.map((r) => ({ localDate: r.local_date, halfDay: r.leave_half_day === 1 }));
+}

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusedToday } from '@/src/hooks/useFocusedToday';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
@@ -60,7 +61,7 @@ export default function HomeScreen() {
   const { theme, mode } = useAppTheme();
   const database = useAppDatabase();
   const router = useRouter();
-  const today = useMemo(() => todayLocal(), []);
+  const today = useFocusedToday(todayLocal);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [dayMap, setDayMap] = useState<Map<string, DerivedDay>>(new Map());
   const [templates, setTemplates] = useState<ShiftTemplate[]>([]);

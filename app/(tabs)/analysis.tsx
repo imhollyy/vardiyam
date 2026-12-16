@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
+import { useFocusedToday } from '@/src/hooks/useFocusedToday';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, G, Polyline, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -8,7 +9,9 @@ import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
 import { getAllExtraIncomes } from '@/src/data/extraIncomeRepository';
 import { getSalaryHistory } from '@/src/data/salaryHistoryRepository';
-import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHistoryEntry, getPayPeriod, calculateAnnualLeave } from '@/src/domain/payroll/index';
+import { type MonthlyStatement, type DerivedDay, type ExtraIncome, type SalaryHistoryEntry, getPayPeriod } from '@/src/domain/payroll/index';
+import { loadAnnualLeaveBalance } from '@/src/features/leave/loadAnnualLeaveBalance';
+import { formatLeaveDays, type AnnualLeaveBalance } from '@/src/domain/leave/annualLeaveBalance';
 import { salaryOn } from '@/src/domain/payroll/salaryHistory';
 import { calculateSeparation, grossFromNet, nextSeveranceMilestone, type SeparationType, type SeparationResult } from '@/src/domain/payroll/severance';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
@@ -167,7 +170,7 @@ export default function AnalysisScreen() {
   const database = useAppDatabase();
   const { isAnalysisUnlocked } = usePremium();
 
-  const today = useMemo(() => todayLocal(), []);
+  const today = useFocusedToday(todayLocal);
   const currentYear = useMemo(() => Number(today.split('-')[0]), [today]);
   const [year, setYear] = useState(currentYear);
   const [statements, setStatements] = useState<MonthlyStatement[]>([]);
@@ -180,13 +183,20 @@ export default function AnalysisScreen() {
   const [separationType, setSeparationType] = useState<SeparationType>('EMPLOYER_NO_NOTICE');
   const [infoSheetOpen, setInfoSheetOpen] = useState(false);
   const [exitDate, setExitDate] = useState<string>(() => todayLocal());
+  // Kullanıcı ayrılış tarihini elle seçmediyse "bugün"ü takip etsin.
+  const exitDateTouched = useRef(false);
+  useEffect(() => {
+    if (!exitDateTouched.current) setExitDate(today);
+  }, [today]);
   const [cumulativeTaxableForSep, setCumulativeTaxableForSep] = useState(0);
   const [salaryType, setSalaryType] = useState<'GROSS' | 'NET'>('GROSS');
   const [extras, setExtras] = useState<ExtraIncome[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryEntry[]>([]);
 
+  // İlk yüklemede yükleniyor göstergesi; sonraki odaklanmalarda içerik yerinde kalıp sessizce tazelenir.
+  const hasLoadedRef = useRef(false);
   const loadAnaliz = useCallback(async (yr: number) => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const [settings, extrasList, salaryHist] = await Promise.all([
         getSettings(database),
@@ -219,15 +229,18 @@ export default function AnalysisScreen() {
       setShiftDist(computeShiftDistribution(allDays, mergedTemplateMap, yearStart, yearEnd));
       setDowOvertime(computeDayOfWeekOvertime(allDays));
       setLoaded(true);
+      hasLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
   }, [database, currentYear]);
 
+  // Ayarlarda değişen her değer (işe başlama, maaş, maaş günü, ek gelir…) bu ekrana dönüldüğünde yansısın:
+  // her odaklanmada yeniden yükle.
   useFocusEffect(
     useCallback(() => {
-      if (!loaded) void loadAnaliz(year);
-    }, [loaded, loadAnaliz, year]),
+      void loadAnaliz(year);
+    }, [loadAnaliz, year]),
   );
 
   const handleYearChange = useCallback((direction: -1 | 1) => {
@@ -248,10 +261,24 @@ export default function AnalysisScreen() {
   const overtimeValues = statements.map((s) => s.scheduledOvertimeMinutes + s.manualOvertimeMinutes);
   const monthLabels = statements.map((_, i) => MONTH_NAMES[i]?.slice(0, 3) ?? '');
 
-  const annualLeave = useMemo(() => {
-    if (!startDate) return null;
-    return calculateAnnualLeave(startDate, today, 0);
-  }, [startDate, today]);
+  // Yıllık izin bakiyesi takvimdeki işaretlerle değişir: her odaklanmada yeniden hesapla.
+  const [annualLeave, setAnnualLeave] = useState<AnnualLeaveBalance | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void (async () => {
+        try {
+          const s = await getSettings(database);
+          const b = await loadAnnualLeaveBalance(database, s, today);
+          if (active) setAnnualLeave(b);
+        } catch {
+          if (active) setAnnualLeave(null);
+        }
+      })();
+      return () => { active = false; };
+    }, [database, today]),
+  );
+  const annualLeaveTotal = annualLeave ? annualLeave.openingDays + annualLeave.accruedDays : 0;
 
   const separationGrossMinor = useMemo((): number => {
     const baseGross = salaryHistory.length > 0 ? (salaryOn(exitDate, salaryHistory) ?? grossMinor) : grossMinor;
@@ -444,17 +471,38 @@ export default function AnalysisScreen() {
             </>
           ) : null}
 
-          {annualLeave && annualLeave.earnedDays > 0 ? (
+          {annualLeave ? (
             <>
               <SectionHeader title="Yıllık İzin" />
               <Card>
                 <View style={styles.donutRow}>
-                  <ProgressDonut ratio={annualLeave.usedDays / annualLeave.earnedDays} color={shiftPalette.leave[mode].text} trailColor={shiftPalette.leave[mode].background} size={80} />
+                  <ProgressDonut
+                    ratio={annualLeaveTotal > 0 ? Math.min(1, Math.max(0, annualLeave.usedDays / annualLeaveTotal)) : 1}
+                    color={shiftPalette.leave[mode].text}
+                    trailColor={shiftPalette.leave[mode].background}
+                    size={80}
+                  />
                   <View style={{ gap: 6, flex: 1 }}>
-                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: theme.ink }}>{annualLeave.remainingDays} gün kaldı</Text>
-                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>{annualLeave.usedDays} kullanıldı · {annualLeave.earnedDays} hak</Text>
-                    {annualLeave.remainingDays <= 0 ? (
+                    <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: annualLeave.remainingDays < 0 ? theme.danger : theme.ink }}>
+                      {formatLeaveDays(annualLeave.remainingDays)} kaldı
+                    </Text>
+                    <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                      {`${formatLeaveDays(annualLeave.usedDays)} kullanıldı · ${formatLeaveDays(annualLeaveTotal)} hak`}
+                    </Text>
+                    {annualLeave.plannedDays > 0 ? (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                        {`${formatLeaveDays(annualLeave.plannedDays)} planlı · sonrası ${formatLeaveDays(annualLeave.remainingAfterPlannedDays)}`}
+                      </Text>
+                    ) : null}
+                    {annualLeave.remainingDays < 0 ? (
+                      <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>Sonraki yılın izninden avans kullanıyorsun</Text>
+                    ) : annualLeave.remainingDays === 0 ? (
                       <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.danger }}>İzin hakkı tükendi</Text>
+                    ) : null}
+                    {annualLeave.nextAccrual ? (
+                      <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted }}>
+                        {`${annualLeave.nextAccrual.date.split('-').reverse().join('.')} · +${annualLeave.nextAccrual.days} gün eklenecek`}
+                      </Text>
                     ) : null}
                   </View>
                 </View>
@@ -502,7 +550,7 @@ export default function AnalysisScreen() {
                     label="Çıkış tarihi"
                     value={exitDate}
                     timezone="Europe/Istanbul"
-                    onChange={(d) => { if (!startDate || d >= startDate) setExitDate(d); }}
+                    onChange={(d) => { if (!startDate || d >= startDate) { exitDateTouched.current = true; setExitDate(d); } }}
                   />
 
                   {/* Senaryo seçicisi */}

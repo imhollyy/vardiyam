@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -28,8 +28,9 @@ import { ChoiceGroup } from '@/src/components/ui/ChoiceChip';
 import { MoneyField } from '@/src/components/ui/MoneyField';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { PageHeading } from '@/src/components/ui/PageHeading';
+import { formatLeaveDays, parseLeaveDays } from '@/src/domain/leave/annualLeaveBalance';
 
-type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'startDate' | 'summary';
+type StepId = 'salary' | 'salaryType' | 'payday' | 'bes' | 'schedule' | 'currentShift' | 'hourlyLeave' | 'startDate' | 'annualLeave' | 'summary';
 
 const BES_RATE_OPTIONS: { value: string; label: string }[] = [
   { value: '300', label: '%3 (varsayılan)' },
@@ -81,15 +82,16 @@ const STEP_META: Record<StepId, {
   skippable?: boolean;
   skipLabel?: string;
 }> = {
-  salary:       { icon: 'cash-outline',            title: 'Aylik maasın ne kadar?',       subtitle: 'Brut veya net ucretini gir.' },
-  salaryType:   { icon: 'pricetag-outline',         title: 'Brut mu, net mi?',             subtitle: 'Girdigin ucret brut mu net mi?',                   skippable: true, skipLabel: 'Net (varsayilan)' },
-  payday:       { icon: 'calendar-number-outline',  title: 'Maas gunun hangisi?',           subtitle: 'Ayin hangi gunu maas aliyorsun?',                  skippable: true, skipLabel: 'Ayin son gunu' },
-  bes:          { icon: 'shield-checkmark-outline', title: 'BES kesintisi var mi?',         subtitle: 'Bireysel emeklilik kesintisi uygulanıyor mu?',      skippable: true, skipLabel: 'Yok' },
-  schedule:     { icon: 'time-outline',             title: 'Calisma duzenin',              subtitle: 'Vardiya duzeni ve saatlerini belirle.' },
+  salary:       { icon: 'cash-outline',            title: 'Aylık maaşın ne kadar?',       subtitle: 'Brüt veya net ücretini gir.' },
+  salaryType:   { icon: 'pricetag-outline',         title: 'Brüt mü, net mi?',             subtitle: 'Girdiğin ücret brüt mü, net mi?',                   skippable: true, skipLabel: 'Net (varsayılan)' },
+  payday:       { icon: 'calendar-number-outline',  title: 'Maaş günün hangisi?',           subtitle: 'Ayın hangi günü maaş alıyorsun?',                  skippable: true, skipLabel: 'Ayın son günü' },
+  bes:          { icon: 'shield-checkmark-outline', title: 'BES kesintisi var mı?',         subtitle: 'Bireysel emeklilik kesintisi uygulanıyor mu?',      skippable: true, skipLabel: 'Yok' },
+  schedule:     { icon: 'time-outline',             title: 'Çalışma düzenin',              subtitle: 'Vardiya düzenini ve saatlerini belirle.' },
   currentShift: { icon: 'swap-horizontal-outline',  title: 'Şu an hangi vardiyadasın?',    subtitle: 'Bu hafta hangi vardiyada çalışıyorsun?' },
-  hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kurali',           subtitle: 'Saatlik izin aldiginda ne yapilsın?',              skippable: true, skipLabel: 'Maasimdan kesilsin' },
+  hourlyLeave:  { icon: 'hourglass-outline',        title: 'Saatlik izin kuralı',           subtitle: 'Saatlik izin aldığında ne yapılsın?',              skippable: true, skipLabel: 'Maaşımdan kesilsin' },
   startDate:    { icon: 'briefcase-outline',        title: 'İşe ne zaman başladın?',        subtitle: 'Yıllık izin, kıdem ve bu ayki maaşın için kullanılır.',  skippable: true, skipLabel: 'Atla' },
-  summary:      { icon: 'checkmark-circle-outline', title: 'Hazir!',                       subtitle: 'Bilgilerin dogru mu? Son bir goz at.' },
+  annualLeave:  { icon: 'sunny-outline',            title: 'Kaç gün yıllık iznin var?',     subtitle: 'Bordronda ya da İK\'da görünen kalan izin günün. Buçuklu ya da eksi (avans) olabilir.', skippable: true, skipLabel: 'Bilmiyorum' },
+  summary:      { icon: 'checkmark-circle-outline', title: 'Hazır!',                       subtitle: 'Bilgilerin doğru mu? Son bir göz at.' },
 };
 
 export default function SetupScreen() {
@@ -101,6 +103,7 @@ export default function SetupScreen() {
   const [schedule, setSchedule] = useState<ScheduleEditorValue>(INITIAL_SCHEDULE);
   const [hourlyLeavePolicy, setHourlyLeavePolicy] = useState<HourlyLeavePolicy>(HOURLY_LEAVE_POLICY.BASE_PAY);
   const [startDate, setStartDate] = useState('');
+  const [annualLeaveText, setAnnualLeaveText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,7 +112,7 @@ export default function SetupScreen() {
     if (schedule.shiftPattern === 'TWO_SHIFT' || schedule.shiftPattern === 'THREE_SHIFT') {
       list.push('currentShift');
     }
-    list.push('hourlyLeave', 'startDate', 'summary');
+    list.push('hourlyLeave', 'startDate', 'annualLeave', 'summary');
     return list;
   }, [schedule.shiftPattern]);
 
@@ -130,9 +133,11 @@ export default function SetupScreen() {
       }
       case 'schedule':
         return isScheduleValueValid(schedule);
+      case 'annualLeave':
+        return annualLeaveText.trim() === '' || parseLeaveDays(annualLeaveText) !== null;
       default: return true;
     }
-  }, [currentStep, salary.salaryText, schedule]);
+  }, [currentStep, salary.salaryText, schedule, annualLeaveText]);
 
   const handleFinish = useCallback(async () => {
     setSaving(true);
@@ -143,6 +148,7 @@ export default function SetupScreen() {
       const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
       const templateIds = schedule.templateDrafts.map(() => randomUUID());
       const resolvedStartDate = startDate || null;
+      const annualLeaveDays = annualLeaveText.trim() === '' ? null : parseLeaveDays(annualLeaveText);
       const payload = buildSetupPayload(
         {
           salaryText: salary.salaryText,
@@ -170,6 +176,9 @@ export default function SetupScreen() {
         besRateBp: payload.besRateBp,
         startDate: resolvedStartDate,
         hourlyLeavePolicy,
+        ...(annualLeaveDays !== null
+          ? { annualLeaveOpeningDays: annualLeaveDays, annualLeaveOpeningAsOf: todayStr }
+          : {}),
       });
       await saveShiftSchedule(database, payload.templates, payload.cycle, payload.effectiveFrom);
       // Seed salary history with the initial salary
@@ -186,7 +195,7 @@ export default function SetupScreen() {
     } finally {
       setSaving(false);
     }
-  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate]);
+  }, [database, salary, schedule, router, hourlyLeavePolicy, startDate, annualLeaveText]);
 
   const handleNext = useCallback(() => {
     if (isLast) { void handleFinish(); }
@@ -213,6 +222,9 @@ export default function SetupScreen() {
         break;
       case 'startDate':
         setStartDate('');
+        break;
+      case 'annualLeave':
+        setAnnualLeaveText('');
         break;
       default: break;
     }
@@ -276,7 +288,7 @@ export default function SetupScreen() {
             <ChoiceGroup
               options={[
                 { value: 'NET' as SalaryType, label: 'Net', icon: 'cash-outline' as const },
-                { value: 'GROSS' as SalaryType, label: 'Brut', icon: 'trending-up-outline' as const },
+                { value: 'GROSS' as SalaryType, label: 'Brüt', icon: 'trending-up-outline' as const },
               ]}
               selected={salary.salaryType}
               onSelect={(v) => setSalary((s) => ({ ...s, salaryType: v }))}
@@ -289,12 +301,13 @@ export default function SetupScreen() {
             <View style={styles.paydayGrid}>
               {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
                 const val = String(day);
-                const sel = salary.payday === val;
+                // Ayın son günü (varsayılan) 31 olarak gösterilir; kısa aylarda zaten son güne denk gelir.
+                const sel = salary.payday === val || (day === 31 && salary.payday === PAYDAY_LAST);
                 return (
                   <Pressable
                     key={day}
                     accessibilityRole="button"
-                    accessibilityLabel={`Ayin ${day}. gunu`}
+                    accessibilityLabel={`Ayın ${day}. günü`}
                     accessibilityState={{ selected: sel }}
                     onPress={() => setSalary((s) => ({ ...s, payday: val }))}
                     style={[styles.paydayCell, {
@@ -308,19 +321,9 @@ export default function SetupScreen() {
                 );
               })}
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Ayin son gunu"
-              accessibilityState={{ selected: salary.payday === PAYDAY_LAST }}
-              onPress={() => setSalary((s) => ({ ...s, payday: PAYDAY_LAST }))}
-              style={[styles.lastDayBtn, {
-                backgroundColor: salary.payday === PAYDAY_LAST ? dayPalette.background : theme.surface,
-                borderColor: salary.payday === PAYDAY_LAST ? theme.ink : theme.border,
-                borderWidth: salary.payday === PAYDAY_LAST ? 2 : 1,
-              }]}
-            >
-              <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.body, color: salary.payday === PAYDAY_LAST ? dayPalette.text : theme.ink }}>Ayin son gunu</Text>
-            </Pressable>
+            <Text style={[styles.hint, { color: theme.muted, marginTop: 10 }]}>
+              {'31\'i seçersen 30 ve 28 gün çeken aylarda ayın son günü sayılır.'}
+            </Text>
           </Card>
         )}
 
@@ -328,7 +331,7 @@ export default function SetupScreen() {
           <Card>
             <ChoiceGroup
               options={[
-                { value: 'no' as const, label: 'Hayir', icon: 'close-circle-outline' as const },
+                { value: 'no' as const, label: 'Hayır', icon: 'close-circle-outline' as const },
                 { value: 'yes' as const, label: 'Evet', icon: 'checkmark-circle-outline' as const },
               ]}
               selected={salary.besEnabled ? 'yes' : 'no'}
@@ -400,26 +403,65 @@ export default function SetupScreen() {
           </Card>
         )}
 
+        {currentStep === 'annualLeave' && (
+          <Card>
+            <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6 }}>Kalan yıllık izin (gün)</Text>
+            <TextInput
+              accessibilityLabel="Kalan yıllık izin günü"
+              keyboardType="numbers-and-punctuation"
+              maxLength={6}
+              onChangeText={setAnnualLeaveText}
+              placeholder="Örn. 12 veya 7,5"
+              placeholderTextColor={theme.muted}
+              value={annualLeaveText}
+              style={{
+                minHeight: 48, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14,
+                fontSize: layout.type.body, fontFamily: fonts.medium,
+                backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink,
+              }}
+            />
+            {annualLeaveText.trim() !== '' && parseLeaveDays(annualLeaveText) === null ? (
+              <Text accessibilityRole="alert" style={{ fontFamily: fonts.bold, color: theme.danger, fontSize: layout.type.caption, marginTop: 6 }}>
+                Geçerli bir gün sayısı gir (ör. 12, 7,5 veya -2).
+              </Text>
+            ) : null}
+            <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, marginTop: 8, lineHeight: 18 }}>
+              {startDate
+                ? 'Takvimde işaretlediğin yıllık izinler bu bakiyeden düşer; her işe giriş yıldönümünde yasal hakkın otomatik eklenir. Boş bırakırsan bakiye işe başlama tarihine göre yasal olarak hesaplanır.'
+                : 'Takvimde işaretlediğin yıllık izinler bu bakiyeden düşer. Yıldönümünde yeni hakkın otomatik eklenmesi için işe başlama tarihini de girmen gerekir.'}
+            </Text>
+          </Card>
+        )}
+
         {currentStep === 'summary' && (
           <View style={styles.stepBody}>
             <Card>
               <CardHeader icon="receipt-outline" title="Bilgilerin" />
-              <SummaryRow label="Maas" value={`${salary.salaryText} TL (${salary.salaryType === 'GROSS' ? 'Brut' : 'Net'})`} theme={theme} />
-              <SummaryRow label="Maas gunu" value={salary.payday === PAYDAY_LAST ? 'Ayin son gunu' : `Ayin ${salary.payday}. gunu`} theme={theme} />
-              <SummaryRow label="BES" value={salary.besEnabled ? `Evet (%${Number(salary.besRateBp) / 100})` : 'Hayir'} theme={theme} />
+              <SummaryRow label="Maaş" value={`${salary.salaryText} TL (${salary.salaryType === 'GROSS' ? 'Brüt' : 'Net'})`} theme={theme} />
+              <SummaryRow label="Maaş günü" value={salary.payday === PAYDAY_LAST ? 'Ayın son günü' : `Ayın ${salary.payday}. günü`} theme={theme} />
+              <SummaryRow label="BES" value={salary.besEnabled ? `Evet (%${Number(salary.besRateBp) / 100})` : 'Hayır'} theme={theme} />
               <SummaryRow label="Calisma duzeni" value={WORK_SCHEDULE_LABEL[schedule.workSchedule] ?? ''} theme={theme} />
               <SummaryRow label="Vardiya duzeni" value={SHIFT_PATTERN_LABEL[schedule.shiftPattern] ?? ''} theme={theme} />
               {schedule.templateDrafts.map((td, i) => (
                 <SummaryRow key={i} label={td.name} value={`${td.startLocalTime} – ${td.endLocalTime}`} theme={theme} />
               ))}
               <SummaryRow
+                label="Yıllık izin"
+                value={(() => {
+                  const d = annualLeaveText.trim() === '' ? null : parseLeaveDays(annualLeaveText);
+                  if (d !== null) return formatLeaveDays(d);
+                  return startDate ? 'Yasal hesap' : 'Girilmedi';
+                })()}
+                theme={theme}
+              />
+              <SummaryRow
                 label="Saatlik izin"
-                value={hourlyLeavePolicy === HOURLY_LEAVE_POLICY.OVERTIME_FIRST ? 'Once mesaiden dusulsun' : 'Maasimdan kesilsin'}
+                value={hourlyLeavePolicy === HOURLY_LEAVE_POLICY.OVERTIME_FIRST ? 'Önce mesaiden düşülsün' : 'Maaşımdan kesilsin'}
                 theme={theme}
               />
             </Card>
             <Text style={[styles.hint, { color: theme.muted }]}>
-              {'Ise baslama tarihinizi daha sonra Ayarlar\'dan ekleyebilirsiniz.'}
+              {'Ayarlar\'dan bu bilgileri istediğin zaman değiştirebilirsin.'}
             </Text>
           </View>
         )}
@@ -445,13 +487,13 @@ export default function SetupScreen() {
 const HOURLY_LEAVE_OPTIONS: { value: HourlyLeavePolicy; title: string; description: string }[] = [
   {
     value: HOURLY_LEAVE_POLICY.BASE_PAY,
-    title: 'Maasimdan kesilsin',
-    description: 'Mesain etkilenmez, izin saatin maasından kesilir.',
+    title: 'Maaşımdan kesilsin',
+    description: 'Mesain etkilenmez, izin saatin maaşından kesilir.',
   },
   {
     value: HOURLY_LEAVE_POLICY.OVERTIME_FIRST,
-    title: 'Once mesaimden dusulsun',
-    description: 'Mesain varsa izin saatin oradan dusulur, yetmezse maasından kesilir.',
+    title: 'Önce mesaimden düşülsün',
+    description: 'Mesain varsa izin saatin oradan düşülür, yetmezse maaşından kesilir.',
   },
 ];
 
@@ -528,7 +570,6 @@ const styles = StyleSheet.create({
   stepBody: { gap: layout.space.md },
   paydayGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 10 },
   paydayCell: { width: `${100 / 7}%` as `${number}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
-  lastDayBtn: { borderRadius: layout.radius.control, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, marginTop: 2 },
   shiftOption: { borderRadius: layout.radius.control, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(128,128,128,0.2)' },
   buttons: { paddingHorizontal: layout.screen.horizontal, paddingTop: 12, paddingBottom: layout.screen.bottom },

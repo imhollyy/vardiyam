@@ -30,6 +30,12 @@ export type Settings = {
   restDayExtraBp: number;
   /** Resmî tatil çalışma ek yüzdesi (bp). 10000 = %100 extra. */
   holidayExtraBp: number;
+  /** Kullanıcının girdiği yıllık izin bakiyesi (gün, eksi olabilir). null = girilmedi. */
+  annualLeaveOpeningDays?: number | null;
+  /** Bakiyenin girildiği tarih (YYYY-MM-DD). */
+  annualLeaveOpeningAsOf?: string | null;
+  /** 18 yaş altı veya 50 yaş ve üstü: yıllık izin en az 20 gün. */
+  annualLeaveMinimum20?: boolean;
 };
 
 export type DayEntry = {

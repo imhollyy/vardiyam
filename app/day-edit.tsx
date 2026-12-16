@@ -20,6 +20,9 @@ import { Card } from '@/src/components/ui/Card';
 import { Stepper } from '@/src/components/ui/Stepper';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { ChoiceGroup } from '@/src/components/ui/ChoiceChip';
+import { loadAnnualLeaveBalance } from '@/src/features/leave/loadAnnualLeaveBalance';
+import { formatLeaveDays } from '@/src/domain/leave/annualLeaveBalance';
+import { getLocalToday } from '@/src/features/shifts/dates';
 
 // --- Leave type config ----------------------------------------------------------
 
@@ -82,6 +85,7 @@ export default function DayEditScreen() {
   const [overtimeHours, setOvertimeHours] = useState(0);
   const [lateEarlyHours, setLateEarlyHours] = useState(0);
   const [leaveType, setLeaveType] = useState<LeaveType | null>(null);
+  const [annualLeaveRemaining, setAnnualLeaveRemaining] = useState<number | null>(null);
   const [leaveHalfDay, setLeaveHalfDay] = useState(false);
   const [leaveHourly, setLeaveHourly] = useState(0);
   const [leaveDeducted, setLeaveDeducted] = useState(false);
@@ -134,6 +138,9 @@ export default function DayEditScreen() {
         listShiftCycles(database),
         getSettings(database),
       ]);
+      void loadAnnualLeaveBalance(database, settings, getLocalToday('Europe/Istanbul'))
+        .then((b) => { if (active) setAnnualLeaveRemaining(b ? b.remainingAfterPlannedDays : null); })
+        .catch(() => undefined);
       if (active) {
         setHourlyLeavePolicy(settings.hourlyLeavePolicy);
         setSalaryMinorForRate(settings.salaryMinor);
@@ -396,6 +403,11 @@ export default function DayEditScreen() {
           {isLeaveActive && leaveType !== 'HOURLY' && (
             <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted }}>
               {leaveIsDeductedByDefault ? 'Maaştan kesilir' : 'Maaştan kesilmez'}
+            </Text>
+          )}
+          {isLeaveActive && leaveType === 'ANNUAL' && annualLeaveRemaining !== null && (
+            <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: annualLeaveRemaining < 0 ? theme.danger : theme.muted }}>
+              {`Yıllık izin bakiyen (kayıtlı izinler düşülmüş): ${formatLeaveDays(annualLeaveRemaining)}`}
             </Text>
           )}
           {isLeaveActive && leaveType === 'HOURLY' && (

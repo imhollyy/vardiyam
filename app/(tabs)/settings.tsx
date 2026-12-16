@@ -39,6 +39,8 @@ import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { PageHeading } from '@/src/components/ui/PageHeading';
 import { DateTimePickerField } from '@/src/components/ui/DateTimePickerField';
 import { usePremium } from '@/src/features/premium/PremiumProvider';
+import { loadAnnualLeaveBalance } from '@/src/features/leave/loadAnnualLeaveBalance';
+import { formatLeaveDays, parseLeaveDays, type AnnualLeaveBalance } from '@/src/domain/leave/annualLeaveBalance';
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { DEFAULT_SHIFT_HOURS, shiftNominalMinutes } from '@/src/config/shifts';
 import {
@@ -196,7 +198,7 @@ function fmtMult(bp: number): string {
   return trimmed ? `${intPart},${trimmed}×` : `${intPart}×`;
 }
 
-type SheetName = 'salary' | 'hourlyLeave' | 'overtime' | 'schedule' | 'raise' | null;
+type SheetName = 'salary' | 'hourlyLeave' | 'overtime' | 'schedule' | 'raise' | 'annualLeave' | null;
 
 export default function SettingsScreen() {
   const database = useAppDatabase();
@@ -238,11 +240,16 @@ export default function SettingsScreen() {
   const [overtimeError, setOvertimeError] = useState<string | null>(null);
   const [savingOvertime, setSavingOvertime] = useState(false);
   const loadedOnce = useRef(false);
+  const [leaveBalance, setLeaveBalance] = useState<AnnualLeaveBalance | null>(null);
+  const [leaveText, setLeaveText] = useState('');
+  const [leaveMin20, setLeaveMin20] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [savingLeave, setSavingLeave] = useState(false);
 
   useEffect(() => { loadedOnce.current = false; }, [database]);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!loadedOnce.current) setLoading(true);
     try {
       const [cycles, templates, settings] = await Promise.all([
         listShiftCycles(database),
@@ -259,10 +266,56 @@ export default function SettingsScreen() {
     }
   }, [database]);
 
+  // Takvimde izin işaretlenince bakiye güncel kalsın: her odaklanmada yeniden hesapla.
+  const refreshLeaveBalance = useCallback(async (s: Settings | null) => {
+    if (!s) { setLeaveBalance(null); return; }
+    try {
+      setLeaveBalance(await loadAnnualLeaveBalance(database, s, getLocalToday('Europe/Istanbul')));
+    } catch {
+      setLeaveBalance(null);
+    }
+  }, [database]);
+
   useFocusEffect(useCallback(() => {
-    if (loadedOnce.current) return;
-    loadedOnce.current = true;
-    void load();
+    void refreshLeaveBalance(appSettings);
+  }, [refreshLeaveBalance, appSettings]));
+
+  const openLeaveSheet = () => {
+    if (!appSettings) return;
+    const current = leaveBalance ? leaveBalance.remainingDays : appSettings.annualLeaveOpeningDays ?? null;
+    setLeaveText(current === null ? '' : String(current).replace('.', ','));
+    setLeaveMin20(appSettings.annualLeaveMinimum20 ?? false);
+    setLeaveError(null);
+    setOpenSheet('annualLeave');
+  };
+
+  const saveLeave = async (mode: 'opening' | 'legal') => {
+    let days: number | null = null;
+    if (mode === 'opening') {
+      days = parseLeaveDays(leaveText);
+      if (days === null) { setLeaveError('Geçerli bir gün sayısı gir (ör. 12, 7,5 veya -2).'); return; }
+    }
+    setSavingLeave(true);
+    try {
+      await updateSettings(database, {
+        annualLeaveOpeningDays: days,
+        annualLeaveOpeningAsOf: days === null ? null : getLocalToday('Europe/Istanbul'),
+        annualLeaveMinimum20: leaveMin20,
+      });
+      const updated = await getSettings(database);
+      setAppSettings(updated);
+      await refreshLeaveBalance(updated);
+      setOpenSheet(null);
+    } catch (e) {
+      setLeaveError(e instanceof Error ? e.message : 'Kaydedilemedi.');
+    } finally {
+      setSavingLeave(false);
+    }
+  };
+
+  // Başka ekranlarda yapılan değişiklikler (zam, vardiya değişikliği, sıfırlama…) Ayarlar'a dönünce görünsün.
+  useFocusEffect(useCallback(() => {
+    void load().then(() => { loadedOnce.current = true; });
   }, [load]));
 
   const openSalarySheet = () => {
@@ -516,6 +569,28 @@ export default function SettingsScreen() {
           </>
         )}
 
+        {/* Yıllık izin */}
+        {appSettings && (
+          <>
+            <GroupLabel title="Yıllık İzin" theme={theme} />
+            <GroupCard theme={theme}>
+              <SettingsRow
+                theme={theme}
+                label="Kalan yıllık izin"
+                value={leaveBalance ? formatLeaveDays(leaveBalance.remainingDays) : 'Girilmedi'}
+                onPress={openLeaveSheet}
+                first last
+              />
+            </GroupCard>
+            {leaveBalance?.nextAccrual ? (
+              <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingHorizontal: 4, marginTop: 4 }}>
+                {`${leaveBalance.nextAccrual.date.split('-').reverse().join('.')} tarihinde +${leaveBalance.nextAccrual.days} gün eklenecek (${leaveBalance.nextAccrual.serviceYears}. yıl).`}
+                {leaveBalance.plannedDays > 0 ? ` Planlanan ${formatLeaveDays(leaveBalance.plannedDays)} izin sonrası: ${formatLeaveDays(leaveBalance.remainingAfterPlannedDays)}.` : ''}
+              </Text>
+            ) : null}
+          </>
+        )}
+
         {/* Saatlik izin */}
         {appSettings && (
           <>
@@ -704,6 +779,59 @@ export default function SettingsScreen() {
           <ActionButton label="Vazgeç" onPress={() => setOpenSheet(null)} variant="secondary" disabled={savingSalary} />
         </View>
       </BottomSheet>
+
+      {/* Annual leave BottomSheet */}
+      {appSettings && (
+        <BottomSheet visible={openSheet === 'annualLeave'} onClose={() => setOpenSheet(null)}>
+          <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.section, color: theme.ink, marginBottom: 6 }}>
+            Yıllık İzin
+          </Text>
+          <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, lineHeight: 18, marginBottom: 12 }}>
+            Bugün itibarıyla kalan izin gününü gir. Bundan sonra takvimde işaretlediğin yıllık izinler düşülür, her işe giriş yıldönümünde yasal hakkın eklenir. Eksi değer, sonraki yıldan avans kullandığın anlamına gelir.
+          </Text>
+          <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6 }}>Kalan yıllık izin (gün)</Text>
+          <TextInput
+            accessibilityLabel="Kalan yıllık izin günü"
+            keyboardType="numbers-and-punctuation"
+            maxLength={6}
+            onChangeText={(t) => { setLeaveText(t); setLeaveError(null); }}
+            placeholder="Örn. 12 veya 7,5"
+            placeholderTextColor={theme.muted}
+            style={[styles.input, { backgroundColor: theme.surface, borderColor: theme.border, color: theme.ink, fontFamily: fonts.medium }]}
+            value={leaveText}
+          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14, minHeight: 44 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: fonts.semiBold, color: theme.ink, fontSize: layout.type.body }}>18 yaş altı veya 50 yaş ve üstüyüm</Text>
+              <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption }}>Kanuna göre yıllık iznin en az 20 gün olur.</Text>
+            </View>
+            <Switch
+              accessibilityLabel="18 yaş altı veya 50 yaş ve üstü"
+              value={leaveMin20}
+              onValueChange={setLeaveMin20}
+              trackColor={{ true: theme.accent }}
+            />
+          </View>
+          {!appSettings.startDate ? (
+            <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, marginTop: 10 }}>
+              Yıldönümünde yeni hakkın otomatik eklenmesi için işe başlama tarihini de gir.
+            </Text>
+          ) : null}
+          {leaveError ? <Text accessibilityRole="alert" style={{ fontFamily: fonts.bold, color: theme.danger, fontSize: layout.type.caption, marginTop: 8 }}>{leaveError}</Text> : null}
+          <View style={{ gap: 10, marginTop: 14 }}>
+            <ActionButton label={savingLeave ? 'Kaydediliyor…' : 'Kaydet'} onPress={() => void saveLeave('opening')} disabled={savingLeave} />
+            {appSettings.startDate ? (
+              <ActionButton
+                label="İşe başlama tarihine göre hesapla"
+                onPress={() => void saveLeave('legal')}
+                variant="secondary"
+                disabled={savingLeave}
+              />
+            ) : null}
+            <ActionButton label="Vazgeç" onPress={() => setOpenSheet(null)} variant="secondary" disabled={savingLeave} />
+          </View>
+        </BottomSheet>
+      )}
 
       {/* Hourly leave policy BottomSheet */}
       {appSettings && (

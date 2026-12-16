@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusedToday } from '@/src/hooks/useFocusedToday';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
@@ -60,7 +61,7 @@ export default function CalendarScreen() {
   const { theme, mode } = useAppTheme();
   const database = useAppDatabase();
   const router = useRouter();
-  const today = useMemo(() => todayLocal(), []);
+  const today = useFocusedToday(todayLocal);
   const [year, setYear] = useState(() => Number(today.split('-')[0]));
   const [month, setMonth] = useState(() => Number(today.split('-')[1]));
   const [dayMap, setDayMap] = useState<Map<string, DerivedDay>>(new Map());
