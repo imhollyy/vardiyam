@@ -321,7 +321,7 @@ export default function HomeScreen() {
           >
             <Ionicons accessible={false} name="cash-outline" size={18} color={theme.muted} />
             <Text style={{ flex: 1, color: theme.muted, fontSize: layout.type.caption, lineHeight: 18 }}>
-              Kazanç hesabı için maaşını Ayarlar'dan gir.
+              {'Kazanç hesabı için maaşını Ayarlar\'dan gir.'}
             </Text>
             <Ionicons accessible={false} name="chevron-forward" size={16} color={theme.muted} />
           </Pressable>
