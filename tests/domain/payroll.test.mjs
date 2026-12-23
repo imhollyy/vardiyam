@@ -634,10 +634,20 @@ test('A4-3: Tem 2026, asgari ücret, kümülatif=16.845.300 → GV=0, damga=0, n
   assert.equal(stmt.netMinor, 2_807_550);
 });
 
-test('A4-4: 2027 dilimleri provisional → 2026 değerleriyle aynı hesap', () => {
+test('A4-4: 2027 asgari ücret 42.966 TL → GV=0, damga=0, net=3.652.110', () => {
+  const settings = { ...BASE_SETTINGS, salaryMinor: 4_296_600, payday: 'LAST' };
+  const stmt = generateMonthlyStatement(settings, new Map(), [], 2027, 1);
+  assert.equal(stmt.incomeTaxMinor, 0);
+  assert.equal(stmt.stampTaxMinor, 0);
+  assert.equal(stmt.netMinor, 3_652_110);
+});
+
+test('A4-5: Oc 2027, brüt 50.000 TL → istisna 2027 asgari ücretinden (dilimler 2026, geçici)', () => {
   const settings = { ...BASE_SETTINGS, salaryMinor: 5_000_000, payday: 'LAST' };
-  const stmt26 = generateMonthlyStatement(settings, new Map(), [], 2026, 1);
-  const stmt27 = generateMonthlyStatement(settings, new Map(), [], 2027, 1);
-  assert.equal(stmt27.incomeTaxMinor, stmt26.incomeTaxMinor);
-  assert.equal(stmt27.netMinor, stmt26.netMinor);
+  const stmt = generateMonthlyStatement(settings, new Map(), [], 2027, 1);
+  // matrah 42.500 × %15 = 6.375,00; istisna 36.521,10 × %15 = 5.478,17 → 896,83
+  assert.equal(stmt.incomeTaxMinor, 89_683);
+  // damga 379,50 − 42.966 × 0,00759 (326,11) = 53,39
+  assert.equal(stmt.stampTaxMinor, 5_339);
+  assert.equal(stmt.netMinor, 5_000_000 - 700_000 - 50_000 - 89_683 - 5_339);
 });

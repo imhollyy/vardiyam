@@ -89,6 +89,7 @@ export function applyPpm(amount: number, ppm: number): number {
 export const MIN_WAGE_GROSS_MINOR: Readonly<Record<number, number>> = {
   2025: 2_600_550,
   2026: 3_303_000,
+  2027: 4_296_600, // 42.966,00 — Asgari Ücret Tespit Komisyonu kararı, 22.12.2026
 };
 
 export function getMinWageGross(year: number): number {
