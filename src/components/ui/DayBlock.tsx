@@ -56,13 +56,13 @@ export function DayBlock({ dayLabel, dateNumber, code, status, isToday = false, 
         opacity: pressed ? 0.8 : 1,
       }]}
     >
-      <Text style={{ fontFamily: fonts.semiBold, fontSize: 10, color: text, opacity: 0.7 }}>{dayLabel}</Text>
-      <Text style={{ fontFamily: fonts.extraBold, fontSize: 15, color: text, fontVariant: ['tabular-nums'] }}>{dateNumber}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.semiBold, fontSize: 10, color: text, opacity: 0.7 }}>{dayLabel}</Text>
+      <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.extraBold, fontSize: 15, color: text, fontVariant: ['tabular-nums'] }}>{dateNumber}</Text>
       <View style={{ minWidth: 22, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 5, backgroundColor: 'rgba(0,0,0,0.12)', alignItems: 'center' }}>
-        <Text style={{ fontFamily: fonts.extraBold, fontSize: 9, color: text, letterSpacing: 0.3 }}>{code}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.extraBold, fontSize: 9, color: text, letterSpacing: 0.3 }}>{code}</Text>
       </View>
       {hasOvertime && overtimeLabel ? (
-        <Text style={{ fontFamily: fonts.semiBold, fontSize: 9, color: text, opacity: 0.85 }}>{overtimeLabel}</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: fonts.semiBold, fontSize: 9, color: text, opacity: 0.85 }}>{overtimeLabel}</Text>
       ) : hasOvertime ? (
         <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#FFD166' }} />
       ) : null}

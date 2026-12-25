@@ -68,6 +68,7 @@ export function MonthGrid({ year, month, today, dayMap, templateMap, theme, mode
         {WEEKDAY_HEADERS.map((h) => (
           <Text
             key={h}
+            maxFontSizeMultiplier={1.3}
             style={{ flex: 1, textAlign: 'center', fontSize: layout.type.caption, fontFamily: fonts.semiBold, color: theme.muted }}
           >
             {h}
@@ -91,6 +92,7 @@ export function MonthGrid({ year, month, today, dayMap, templateMap, theme, mode
           const kindLabel = tpl ? shiftKindOf(tpl) : day?.status === 'LEAVE' ? 'izin' : day?.status === 'HOLIDAY' ? 'tatil' : '';
           const a11yLabel = [
             dateNum,
+            date === today ? 'bugün' : '',
             kindLabel,
             tpl?.name,
             otMin > 0 ? `fazla mesai ${fmtMin(otMin)}` : '',
@@ -116,18 +118,18 @@ export function MonthGrid({ year, month, today, dayMap, templateMap, theme, mode
                 justifyContent: 'flex-start',
                 minHeight: 46,
               }}>
-                <Text style={{ fontFamily: isToday ? fonts.extraBold : fonts.semiBold, fontSize: 13, color: fg, lineHeight: 18 }}>
+                <Text maxFontSizeMultiplier={1.3} style={{ fontFamily: isToday ? fonts.extraBold : fonts.semiBold, fontSize: 13, color: fg, lineHeight: 18 }}>
                   {dateNum}
                 </Text>
                 {(otMin > 0 || leMin > 0) ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 1, marginTop: 1 }}>
                     {otMin > 0 ? (
-                      <Text style={{ fontSize: 8, fontFamily: fonts.bold, color: mode === 'dark' ? theme.onInverse : '#FFFFFF', backgroundColor: theme.warning, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
+                      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 8, fontFamily: fonts.bold, color: mode === 'dark' ? theme.onInverse : '#FFFFFF', backgroundColor: theme.warning, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
                         +{fmtMin(otMin)}
                       </Text>
                     ) : null}
                     {leMin > 0 ? (
-                      <Text style={{ fontSize: 8, fontFamily: fonts.bold, color: theme.onDanger, backgroundColor: theme.danger, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
+                      <Text maxFontSizeMultiplier={1.2} style={{ fontSize: 8, fontFamily: fonts.bold, color: theme.onDanger, backgroundColor: theme.danger, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 2, lineHeight: 10 }}>
                         −{fmtMin(leMin)}
                       </Text>
                     ) : null}

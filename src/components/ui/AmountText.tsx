@@ -16,6 +16,10 @@ export function AmountText({ value, size = 'medium', color, style }: {
   return (
     <Text
       accessibilityLabel={value}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.6}
+      maxFontSizeMultiplier={size === 'large' ? 1.4 : 1.8}
       style={[{
         fontFamily: fonts.extraBold,
         fontSize,

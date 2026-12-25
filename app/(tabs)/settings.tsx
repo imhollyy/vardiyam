@@ -32,6 +32,8 @@ import { getSettings, updateSettings } from '@/src/data/settingsRepository';
 import type { Settings, HourlyLeavePolicy } from '@/src/domain/payroll/types';
 import { HOURLY_LEAVE_POLICY } from '@/src/domain/payroll/types';
 import { formatMoneyInput, formatTryMinor, parseTryMinor } from '@/src/domain/money';
+import { getLastBackupAt } from '@/src/data/appPreferencesRepository';
+import { describeLastBackup } from '@/src/features/backup/lastBackup';
 import { parseRatePercent, isPresetRate } from '@/src/features/settings/overtimeRateInput';
 import { MoneyField } from '@/src/components/ui/MoneyField';
 import { fonts, layout } from '@/src/theme/tokens';
@@ -86,9 +88,9 @@ function GroupLabel({ title, theme }: { title: string; theme: Theme }) {
 
 // iOS-style row: label left, value + chevron right
 function SettingsRow({
-  label, value, onPress, theme, first, last, destructive, rightElement,
+  label, value, valueColor, onPress, theme, first, last, destructive, rightElement,
 }: {
-  label: string; value?: string; onPress?: () => void; theme: Theme;
+  label: string; value?: string; valueColor?: string; onPress?: () => void; theme: Theme;
   first?: boolean; last?: boolean; destructive?: boolean;
   rightElement?: React.ReactNode;
 }) {
@@ -119,7 +121,7 @@ function SettingsRow({
         rightElement
       ) : (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          {value ? <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.body, color: theme.muted }}>{value}</Text> : null}
+          {value ? <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.body, color: valueColor ?? theme.muted }}>{value}</Text> : null}
           {onPress ? <Ionicons name="chevron-forward" size={16} color={theme.muted} /> : null}
         </View>
       )}
@@ -209,6 +211,8 @@ export default function SettingsScreen() {
   const { theme, mode, toggleMode } = useAppTheme();
   const { isPro, proPriceLabel, purchasePro, restorePurchases } = usePremium();
   const [cycle, setCycle] = useState<ShiftCycle | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const backupInfo = describeLastBackup(lastBackupAt, Date.now());
   const [storedTemplates, setStoredTemplates] = useState<ShiftTemplate[]>([]);
   const [scheduleValue, setScheduleValue] = useState<ScheduleEditorValue | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
@@ -322,7 +326,8 @@ export default function SettingsScreen() {
   // Başka ekranlarda yapılan değişiklikler (zam, vardiya değişikliği, sıfırlama…) Ayarlar'a dönünce görünsün.
   useFocusEffect(useCallback(() => {
     void load().then(() => { loadedOnce.current = true; });
-  }, [load]));
+    void getLastBackupAt(database).then(setLastBackupAt).catch(() => undefined);
+  }, [load, database]));
 
   const openSalarySheet = () => {
     if (!appSettings) return;
@@ -714,6 +719,8 @@ export default function SettingsScreen() {
           <SettingsRow
             theme={theme}
             label="Yedekleme ve geri yükleme"
+            value={backupInfo.days === null ? 'Yedek yok' : backupInfo.days === 0 ? 'Bugün' : `${backupInfo.days} gün önce`}
+            valueColor={backupInfo.stale ? theme.warning : undefined}
             onPress={() => router.push('/backup' as never)}
             first last
           />
