@@ -33,7 +33,7 @@ import type { Settings, HourlyLeavePolicy } from '@/src/domain/payroll/types';
 import { HOURLY_LEAVE_POLICY } from '@/src/domain/payroll/types';
 import { formatMoneyInput, formatTryMinor, parseTryMinor } from '@/src/domain/money';
 import { getLastBackupAt } from '@/src/data/appPreferencesRepository';
-import { describeLastBackup } from '@/src/features/backup/lastBackup';
+import { describeLastBackup, type LastBackupInfo } from '@/src/features/backup/lastBackup';
 import { parseRatePercent, isPresetRate } from '@/src/features/settings/overtimeRateInput';
 import { MoneyField } from '@/src/components/ui/MoneyField';
 import { fonts, layout } from '@/src/theme/tokens';
@@ -211,8 +211,7 @@ export default function SettingsScreen() {
   const { theme, mode, toggleMode } = useAppTheme();
   const { isPro, proPriceLabel, purchasePro, restorePurchases } = usePremium();
   const [cycle, setCycle] = useState<ShiftCycle | null>(null);
-  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
-  const backupInfo = describeLastBackup(lastBackupAt, Date.now());
+  const [backupInfo, setBackupInfo] = useState<LastBackupInfo | null>(null);
   const [storedTemplates, setStoredTemplates] = useState<ShiftTemplate[]>([]);
   const [scheduleValue, setScheduleValue] = useState<ScheduleEditorValue | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
@@ -326,7 +325,7 @@ export default function SettingsScreen() {
   // Başka ekranlarda yapılan değişiklikler (zam, vardiya değişikliği, sıfırlama…) Ayarlar'a dönünce görünsün.
   useFocusEffect(useCallback(() => {
     void load().then(() => { loadedOnce.current = true; });
-    void getLastBackupAt(database).then(setLastBackupAt).catch(() => undefined);
+    void getLastBackupAt(database).then((v) => setBackupInfo(describeLastBackup(v, Date.now()))).catch(() => undefined);
   }, [load, database]));
 
   const openSalarySheet = () => {
@@ -719,8 +718,8 @@ export default function SettingsScreen() {
           <SettingsRow
             theme={theme}
             label="Yedekleme ve geri yükleme"
-            value={backupInfo.days === null ? 'Yedek yok' : backupInfo.days === 0 ? 'Bugün' : `${backupInfo.days} gün önce`}
-            valueColor={backupInfo.stale ? theme.warning : undefined}
+            value={!backupInfo ? undefined : backupInfo.days === null ? 'Yedek yok' : backupInfo.days === 0 ? 'Bugün' : `${backupInfo.days} gün önce`}
+            valueColor={backupInfo?.stale ? theme.warning : undefined}
             onPress={() => router.push('/backup' as never)}
             first last
           />

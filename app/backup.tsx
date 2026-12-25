@@ -19,7 +19,7 @@ import { CURRENT_SCHEMA_VERSION } from '@/src/data/migrations';
 import { useAppDatabase, useDatabaseMaintenance, useNotifyDataReset } from '@/src/data/AppDatabaseProvider';
 import { applyPreparedRestore, createBackupFile, prepareRestoreFile, type RestorePreview } from '@/src/data/backupService';
 import { MAX_BACKUP_BYTES, validateBackupPassword } from '@/src/features/backup/backupContainer';
-import { backupFileName, describeLastBackup } from '@/src/features/backup/lastBackup';
+import { backupFileName, describeLastBackup, type LastBackupInfo } from '@/src/features/backup/lastBackup';
 import { getLastBackupAt, saveLastBackupAt } from '@/src/data/appPreferencesRepository';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { fonts } from '@/src/theme/tokens';
@@ -42,11 +42,11 @@ export default function BackupScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
+  const [backupInfo, setBackupInfo] = useState<LastBackupInfo | null>(null);
 
   useEffect(() => {
     let alive = true;
-    void getLastBackupAt(database).then((v) => { if (alive) setLastBackupAt(v); }).catch(() => undefined);
+    void getLastBackupAt(database).then((v) => { if (alive) setBackupInfo(describeLastBackup(v, Date.now())); }).catch(() => undefined);
     return () => { alive = false; };
   }, [database]);
 
@@ -77,7 +77,7 @@ export default function BackupScreen() {
       await Sharing.shareAsync(file.uri, { dialogTitle: 'Şifreli Mesai Pusulası yedeğini kaydet veya paylaş', mimeType: 'application/octet-stream', UTI: 'public.data' });
       const nowIso = new Date().toISOString();
       await saveLastBackupAt(database, nowIso).catch(() => undefined);
-      setLastBackupAt(nowIso);
+      setBackupInfo(describeLastBackup(nowIso, Date.now()));
       setSuccess('Paylaşım menüsü kapandı. "Dosyalar\'a Kaydet" → iCloud Drive seçtiysen yedeğin iCloud\'da; Dosyalar uygulamasından kontrol edebilirsin.');
     } catch {
       setError('Yedek oluşturulamadı veya paylaşım açılamadı. Veritabanında değişiklik yapılmadı.');
@@ -201,7 +201,7 @@ export default function BackupScreen() {
       <PageHeading eyebrow="VERİ GÜVENLİĞİ" title="Yedekleme ve veriler" subtitle="Dosyan cihazında oluşturulur; dışa aktarırken güvenli konum seç." />
       <Text style={[styles.body, { color: theme.muted }]}>Yedek cihazında oluşturulur. Vardiya, çalışma, ücret, bordro ve ödeme kayıtların içeride şifrelenir. Parolanı bu dosyadan ayrı ve güvenli yerde sakla; unutursan yedek açılamaz.</Text>
 
-      <LastBackupBanner lastBackupAt={lastBackupAt} />
+      {backupInfo ? <LastBackupBanner info={backupInfo} /> : null}
 
       <Card>
         <CardHeader icon="cloud-outline" title="iCloud Drive'a nasıl kaydedilir?" />
@@ -245,9 +245,8 @@ export default function BackupScreen() {
   );
 }
 
-function LastBackupBanner({ lastBackupAt }: { lastBackupAt: string | null }) {
+function LastBackupBanner({ info }: { info: LastBackupInfo }) {
   const { theme } = useAppTheme();
-  const info = describeLastBackup(lastBackupAt, Date.now());
   const color = info.stale ? theme.warning : theme.success;
   return (
     <View accessible accessibilityLabel={info.stale ? `${info.label}. Yedek almanı öneririz.` : info.label} style={[styles.banner, { borderColor: color }]}>
