@@ -221,9 +221,9 @@ export default function DayEditScreen() {
     };
     if (overtimeHours > 0 || lateEarlyHours > 0) {
       const h = overtimeHours > 0 ? overtimeHours : lateEarlyHours;
-      const kind = overtimeHours > 0 ? 'mesaisi' : 'gec/erkeni';
-      Alert.alert('Izin eklenecek', `Bu gunun +${h} sa ${kind} silinecek.`, [
-        { text: 'Iptal', style: 'cancel' },
+      const kind = overtimeHours > 0 ? 'fazla mesaisi' : 'geç kalma/erken çıkma kaydı';
+      Alert.alert('İzin eklenecek', `Bu günün ${h} saatlik ${kind} silinecek.`, [
+        { text: 'İptal', style: 'cancel' },
         { text: 'Devam', onPress: doSelect },
       ]);
     } else { doSelect(); }

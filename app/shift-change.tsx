@@ -94,7 +94,7 @@ export default function ShiftChangeScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <PageHeading eyebrow="VARDIYA" title="Vardiya degistir" />
+        <PageHeading eyebrow="VARDİYA" title="Vardiya değiştir" />
 
         {/* Shift block picker */}
         <View style={{ gap: 10 }}>
@@ -168,7 +168,7 @@ export default function ShiftChangeScreen() {
             return (
               <View style={[styles.preview, { backgroundColor: palette.background, borderRadius: layout.radius.card }]}>
                 <Text style={{ fontFamily: fonts.semiBold, fontSize: 11, color: palette.textSecondary, letterSpacing: 1, textTransform: 'uppercase' }}>
-                  BUGUN
+                  BUGÜN
                 </Text>
                 <Text style={{ fontFamily: fonts.extraBold, fontSize: layout.type.heading, color: palette.text }}>
                   {tmpl.name}
