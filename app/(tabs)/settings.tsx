@@ -464,7 +464,7 @@ export default function SettingsScreen() {
       notifyDataReset();
       router.replace('/welcome');
     } catch (err) {
-      Alert.alert('Sifirlaima basarisiz', err instanceof Error ? err.message : 'Veriler korundu.');
+      Alert.alert('Sıfırlama başarısız', err instanceof Error ? err.message : 'Veriler korundu.');
     }
   };
 
@@ -1114,7 +1114,7 @@ export default function SettingsScreen() {
               value={resetConfirmText}
             />
             <Pressable
-              accessibilityLabel="Sifirlamayi onayla"
+              accessibilityLabel="Sıfırlamayı onayla"
               accessibilityRole="button"
               disabled={resetConfirmText !== 'SIFIRLA'}
               onPress={() => void confirmReset()}

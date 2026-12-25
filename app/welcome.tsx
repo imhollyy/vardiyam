@@ -17,7 +17,7 @@ const STEPS: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string
 const TRUST: { icon: React.ComponentProps<typeof Ionicons>['name']; text: string }[] = [
   { icon: 'phone-portrait-outline', text: 'Veriler cihazında' },
   { icon: 'cloud-offline-outline', text: 'İnternet gerektirmez' },
-  { icon: 'lock-closed-outline', text: 'Sunucuya veri gitmez' },
+  { icon: 'lock-closed-outline', text: 'Maaş bilgilerin sunucuya gitmez' },
 ];
 
 export default function WelcomeScreen() {

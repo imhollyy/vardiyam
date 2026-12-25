@@ -287,7 +287,7 @@ export default function SetupScreen() {
         {currentStep === 'salary' && (
           <Card>
             <MoneyField
-              label="Aylik maas (TL)"
+              label="Aylık maaş (TL)"
               value={salary.salaryText}
               onChangeText={(v) => setSalary((s) => ({ ...s, salaryText: v }))}
               placeholder="Orn: 22.500"
@@ -453,8 +453,8 @@ export default function SetupScreen() {
               <SummaryRow label="Maaş" value={salary.salaryText.trim() === '' ? 'Girilmedi' : `${salary.salaryText} TL (${salary.salaryType === 'GROSS' ? 'Brüt' : 'Net'})`} theme={theme} />
               <SummaryRow label="Maaş günü" value={salary.payday === PAYDAY_LAST ? 'Ayın son günü' : `Ayın ${salary.payday}. günü`} theme={theme} />
               <SummaryRow label="BES" value={salary.besEnabled ? `Evet (%${Number(salary.besRateBp) / 100})` : 'Hayır'} theme={theme} />
-              <SummaryRow label="Calisma duzeni" value={WORK_SCHEDULE_LABEL[schedule.workSchedule] ?? ''} theme={theme} />
-              <SummaryRow label="Vardiya duzeni" value={SHIFT_PATTERN_LABEL[schedule.shiftPattern] ?? ''} theme={theme} />
+              <SummaryRow label="Çalışma düzeni" value={WORK_SCHEDULE_LABEL[schedule.workSchedule] ?? ''} theme={theme} />
+              <SummaryRow label="Vardiya düzeni" value={SHIFT_PATTERN_LABEL[schedule.shiftPattern] ?? ''} theme={theme} />
               {schedule.templateDrafts.map((td, i) => (
                 <SummaryRow key={i} label={td.name} value={`${td.startLocalTime} – ${td.endLocalTime}`} theme={theme} />
               ))}
