@@ -19,11 +19,14 @@ import { CURRENT_SCHEMA_VERSION } from '@/src/data/migrations';
 import { useAppDatabase, useDatabaseMaintenance, useNotifyDataReset } from '@/src/data/AppDatabaseProvider';
 import { applyPreparedRestore, createBackupFile, prepareRestoreFile, type RestorePreview } from '@/src/data/backupService';
 import { MAX_BACKUP_BYTES, validateBackupPassword } from '@/src/features/backup/backupContainer';
+import { backupFileName, describeLastBackup, type LastBackupInfo } from '@/src/features/backup/lastBackup';
+import { getLastBackupAt, saveLastBackupAt } from '@/src/data/appPreferencesRepository';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { fonts } from '@/src/theme/tokens';
 import { PageHeading } from '@/src/components/ui/PageHeading';
 import { Card, CardHeader } from '@/src/components/ui/Card';
 import { ActionButton } from '@/src/components/ui/ActionButton';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 export default function BackupScreen() {
   const database = useAppDatabase();
@@ -39,6 +42,13 @@ export default function BackupScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [backupInfo, setBackupInfo] = useState<LastBackupInfo | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getLastBackupAt(database).then((v) => { if (alive) setBackupInfo(describeLastBackup(v, Date.now())); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [database]);
 
   useEffect(() => () => {
     void candidate.current?.closeAsync();
@@ -59,14 +69,16 @@ export default function BackupScreen() {
     let bytes: Uint8Array | null = null;
     try {
       bytes = await createBackupFile(database, exportPassword);
-      const date = new Date().toISOString().replace(/[:.]/g, '-');
-      file = new File(Paths.cache, `vardiyam-${date}.vdybackup`);
+      file = new File(Paths.cache, backupFileName(new Date()));
       await file.write(bytes);
       bytes.fill(0);
       bytes = null;
       if (!(await Sharing.isAvailableAsync())) throw new Error('Bu cihazda güvenli dosya paylaşımı kullanılamıyor.');
-      await Sharing.shareAsync(file.uri, { dialogTitle: 'Şifreli Mesai Pusulası yedeğini kaydet veya paylaş', mimeType: 'application/octet-stream' });
-      setSuccess('Sistem paylaşım menüsü kapandı. Yedeği seçtiğin güvenli konuma kaydettiğini doğrula.');
+      await Sharing.shareAsync(file.uri, { dialogTitle: 'Şifreli Mesai Pusulası yedeğini kaydet veya paylaş', mimeType: 'application/octet-stream', UTI: 'public.data' });
+      const nowIso = new Date().toISOString();
+      await saveLastBackupAt(database, nowIso).catch(() => undefined);
+      setBackupInfo(describeLastBackup(nowIso, Date.now()));
+      setSuccess('Paylaşım menüsü kapandı. "Dosyalar\'a Kaydet" → iCloud Drive seçtiysen yedeğin iCloud\'da; Dosyalar uygulamasından kontrol edebilirsin.');
     } catch {
       setError('Yedek oluşturulamadı veya paylaşım açılamadı. Veritabanında değişiklik yapılmadı.');
     } finally {
@@ -189,6 +201,13 @@ export default function BackupScreen() {
       <PageHeading eyebrow="VERİ GÜVENLİĞİ" title="Yedekleme ve veriler" subtitle="Dosyan cihazında oluşturulur; dışa aktarırken güvenli konum seç." />
       <Text style={[styles.body, { color: theme.muted }]}>Yedek cihazında oluşturulur. Vardiya, çalışma, ücret, bordro ve ödeme kayıtların içeride şifrelenir. Parolanı bu dosyadan ayrı ve güvenli yerde sakla; unutursan yedek açılamaz.</Text>
 
+      {backupInfo ? <LastBackupBanner info={backupInfo} /> : null}
+
+      <Card>
+        <CardHeader icon="cloud-outline" title="iCloud Drive'a nasıl kaydedilir?" />
+        <Text style={[styles.body, { color: theme.muted }]}>{'1. Aşağıda parolanı girip "Şifreli yedek oluştur"a dokun.\n2. Açılan menüde "Dosyalar\'a Kaydet"i seç.\n3. iCloud Drive içinde bir klasör seçip Kaydet\'e dokun.\nTelefon değiştirdiğinde ya da uygulamayı yeniden kurduğunda "Yedekten geri yükle" ile aynı dosyayı iCloud Drive\'dan seçebilirsin.'}</Text>
+      </Card>
+
       <Card>
         <CardHeader icon="lock-closed-outline" title="Şifreli yedek oluştur" />
         <Text style={[styles.body, { color: theme.muted }]}>En az 12 karakterlik bir parola belirle. Sonraki sistem menüsünde Dosyalar veya başka bir konuma kaydedebilirsin.</Text>
@@ -226,7 +245,22 @@ export default function BackupScreen() {
   );
 }
 
+function LastBackupBanner({ info }: { info: LastBackupInfo }) {
+  const { theme } = useAppTheme();
+  const color = info.stale ? theme.warning : theme.success;
+  return (
+    <View accessible accessibilityLabel={info.stale ? `${info.label}. Yedek almanı öneririz.` : info.label} style={[styles.banner, { borderColor: color }]}>
+      <Ionicons accessible={false} name={info.stale ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={18} color={color} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={{ color: theme.ink, fontFamily: fonts.semiBold }}>{info.label}</Text>
+        {info.stale ? <Text style={[styles.hint, { color: theme.muted }]}>{'Verilerin yalnızca bu telefonda. Ayda bir yedek alıp iCloud Drive\'a kaydetmeni öneririz.'}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12 },
   screen: { padding: 20, gap: 16, paddingBottom: 36 },
   back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   body: { fontSize: 14, lineHeight: 21 },

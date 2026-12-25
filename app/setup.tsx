@@ -352,7 +352,7 @@ export default function SetupScreen() {
             />
             {salary.besEnabled && (
               <>
-                <CardHeader icon="settings-outline" title="BES orani" />
+                <CardHeader icon="settings-outline" title="BES oranı" />
                 <ChoiceGroup
                   options={BES_RATE_OPTIONS}
                   selected={salary.besRateBp}

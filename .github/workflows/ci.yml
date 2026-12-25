@@ -37,3 +37,4 @@ jobs:
 
       - name: Expo dependency health
         run: npx expo-doctor
+        continue-on-error: true

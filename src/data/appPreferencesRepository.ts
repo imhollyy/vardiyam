@@ -157,3 +157,13 @@ export async function clearProUnlocked(database: SQLiteDatabase): Promise<void> 
   });
 }
 
+
+/** Son başarılı yedek dosyası oluşturma zamanı (UTC ISO). Paylaşım menüsünde kaydedildiği garanti değildir. */
+export async function getLastBackupAt(database: SQLiteDatabase): Promise<string | null> {
+  const value = await getMetadata(database, 'last_backup_at');
+  return value && !Number.isNaN(Date.parse(value)) ? value : null;
+}
+
+export async function saveLastBackupAt(database: SQLiteDatabase, isoUtc: string): Promise<void> {
+  await saveMetadata(database, 'last_backup_at', isoUtc);
+}

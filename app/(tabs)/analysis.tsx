@@ -36,6 +36,7 @@ import { SectionHeader } from '@/src/components/ui/SectionHeader';
 import { EmptyState } from '@/src/components/ui/EmptyState';
 import { SkeletonCard } from '@/src/components/ui/Skeleton';
 import { BottomSheet } from '@/src/components/ui/BottomSheet';
+import { RaiseSimulatorCard } from '@/src/features/analysis/RaiseSimulatorCard';
 
 const MONTH_NAMES = [
   'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
@@ -190,6 +191,7 @@ export default function AnalysisScreen() {
   }, [today]);
   const [cumulativeTaxableForSep, setCumulativeTaxableForSep] = useState(0);
   const [salaryType, setSalaryType] = useState<'GROSS' | 'NET'>('GROSS');
+  const [weekdayExtraBp, setWeekdayExtraBp] = useState(5000);
   const [extras, setExtras] = useState<ExtraIncome[]>([]);
   const [salaryHistory, setSalaryHistory] = useState<SalaryHistoryEntry[]>([]);
 
@@ -223,6 +225,7 @@ export default function AnalysisScreen() {
       setStartDate(settings.startDate ?? null);
       setGrossMinor(settings.salaryMinor ?? 0);
       setSalaryType(settings.salaryType ?? 'GROSS');
+      setWeekdayExtraBp(settings.weekdayExtraBp ?? 5000);
       setExtras(extrasList);
       setSalaryHistory(salaryHist);
       setCumulativeTaxableForSep(cumulativeTaxable);
@@ -396,7 +399,7 @@ export default function AnalysisScreen() {
           <>
           {totalOvertimeMin > 0 ? (
             <>
-              <SectionHeader title="Bu ay ne kadar mesai yaptim?" />
+              <SectionHeader title="Bu ay ne kadar mesai yaptım?" />
               <Card>
                 <View style={{ alignItems: 'center', paddingVertical: 8 }}>
                   <OvertimeBarChart values={overtimeValues} labels={monthLabels} color={theme.warning} maxVal={maxOvertimeMin} />
@@ -573,7 +576,7 @@ export default function AnalysisScreen() {
 
                   {/* Kıdem tazminatı */}
                   <View style={{ gap: 6 }}>
-                    <Text style={{ fontFamily: fonts.semiBold, fontSize: 11, color: theme.muted, letterSpacing: 0.6 }}>KİDEM TAZMİNATI</Text>
+                    <Text style={{ fontFamily: fonts.semiBold, fontSize: 11, color: theme.muted, letterSpacing: 0.6 }}>KIDEM TAZMİNATI</Text>
                     {separationType !== 'RESIGN' && separationResult.serviceDuration.years >= 1 ? (
                       <>
                         <View style={styles.sepRow}>
@@ -684,6 +687,23 @@ export default function AnalysisScreen() {
               </Card>
             ) : null}
           </>
+
+          <SectionHeader title="Zam gelirse ne olur?" />
+          {grossMinor > 0 ? (
+            <RaiseSimulatorCard
+              salaryMinor={grossMinor}
+              salaryType={salaryType}
+              weekdayExtraBp={weekdayExtraBp}
+              years={[today.slice(0, 4), String(Number(today.slice(0, 4)) + 1)].map(Number)}
+              defaultYear={Number(today.slice(5, 7)) >= 11 ? Number(today.slice(0, 4)) + 1 : Number(today.slice(0, 4))}
+            />
+          ) : (
+            <Card>
+              <Text style={{ fontFamily: fonts.regular, fontSize: layout.type.caption, color: theme.muted, textAlign: 'center' }}>
+                Zam hesabı için maaşını Ayarlar bölümünden gir.
+              </Text>
+            </Card>
+          )}
 
           <SectionHeader title="Aylık Dağılım" />
           <Card>
