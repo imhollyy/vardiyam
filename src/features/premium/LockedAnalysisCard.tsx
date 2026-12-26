@@ -75,7 +75,7 @@ export function LockedAnalysisCard() {
         </Pressable>
 
         <Text style={{ fontFamily: fonts.regular, fontSize: 12, color: theme.muted, lineHeight: 17 }}>
-          Satın alım Apple hesabına bağlıdır; telefon değiştirsen veya uygulamayı silip yeniden yüklesen de &apos;Satın alımları geri yükle&apos; ile geri gelir.
+          Satın alım mağaza hesabına (Apple veya Google) bağlıdır; telefon değiştirsen veya uygulamayı silip yeniden yüklesen de &apos;Satın alımları geri yükle&apos; ile geri gelir.
         </Text>
       </View>
     </Card>

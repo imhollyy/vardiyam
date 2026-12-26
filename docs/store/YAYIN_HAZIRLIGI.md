@@ -197,3 +197,19 @@ Ads are served by Google AdMob only when the user taps "Reklam izle". The App Tr
 - Kazanç ve Analiz'de de tutar gizleme
 - Android sürümü (Google Play + AdMob Android kimliği)
 - Proje anayasasının (PROJECT_CONSTITUTION.md) reklam/Pro fiyatı kararlarıyla güncellenmesi (ADR-015)
+
+## Android — Google Play kapalı test
+
+1. Play Console → Uygulama oluştur: ad "Mesai Pusulası", dil Türkçe, uygulama, ücretsiz.
+2. İlk derleme (bilgisayarda, proje klasöründe):
+   `git pull` → `npx eas-cli build --platform android --profile production`
+   (İlk seferde EAS "Generate a new Android Keystore?" sorar → **Y**. Anahtar EAS'ta saklanır.)
+3. Çıkan `.aab` dosyasını indir → Play Console → Test → Kapalı test → Yeni sürüm → yükle.
+   İlk yükleme elle yapılmalı; sonraki sürümler `npx eas-cli submit --platform android` ile gönderilebilir (servis hesabı JSON gerekir).
+4. Uygulama içi ürün: Para kazanma → Ürünler → Uygulama içi ürünler → Ürün kimliği **com.imhollyy.mesaipusulasi.pro**, 200 ₺. (Ürün sekmesi ilk .aab yüklendikten sonra açılır; ödeme profili gerekir.)
+5. Uygulama içeriği formları: gizlilik politikası `https://imhollyy.github.io/vardiyam/gizlilik.html`, Reklam içerir: Evet, Reklam kimliği: Evet (reklam), hedef kitle 18+, Veri güvenliği: konum (yaklaşık), cihaz kimlikleri, uygulama etkileşimi → Google AdMob ile paylaşılır; satın alma geçmişi. Uygulama verisi cihazda kalır.
+6. AdMob (herkese açık yayından önce): Android uygulaması ekle → ödüllü birim oluştur →
+   `npx eas-cli env:create --environment production --name ADMOB_ANDROID_APP_ID --value ca-app-pub-...~...`
+   `npx eas-cli env:create --environment production --name ADMOB_ANDROID_REWARDED_ID --value ca-app-pub-.../...`
+   Tanımlanmazsa derleme yine çıkar; Android'de ödüllü reklam yüklenmez ve Analiz o oturum ücretsiz açılır.
+7. Kişisel geliştirici hesabıysa üretime geçmeden önce kapalı testte en az 12 test kullanıcısı 14 gün boyunca katılmış olmalı.

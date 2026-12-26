@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -78,7 +79,7 @@ export default function BackupScreen() {
       const nowIso = new Date().toISOString();
       await saveLastBackupAt(database, nowIso).catch(() => undefined);
       setBackupInfo(describeLastBackup(nowIso, Date.now()));
-      setSuccess('Paylaşım menüsü kapandı. "Dosyalar\'a Kaydet" → iCloud Drive seçtiysen yedeğin iCloud\'da; Dosyalar uygulamasından kontrol edebilirsin.');
+      setSuccess(SAVED_MESSAGE);
     } catch {
       setError('Yedek oluşturulamadı veya paylaşım açılamadı. Veritabanında değişiklik yapılmadı.');
     } finally {
@@ -204,8 +205,8 @@ export default function BackupScreen() {
       {backupInfo ? <LastBackupBanner info={backupInfo} /> : null}
 
       <Card>
-        <CardHeader icon="cloud-outline" title="iCloud Drive'a nasıl kaydedilir?" />
-        <Text style={[styles.body, { color: theme.muted }]}>{'1. Aşağıda parolanı girip "Şifreli yedek oluştur"a dokun.\n2. Açılan menüde "Dosyalar\'a Kaydet"i seç.\n3. iCloud Drive içinde bir klasör seçip Kaydet\'e dokun.\nTelefon değiştirdiğinde ya da uygulamayı yeniden kurduğunda "Yedekten geri yükle" ile aynı dosyayı iCloud Drive\'dan seçebilirsin.'}</Text>
+        <CardHeader icon="cloud-outline" title={`${CLOUD_NAME}'a nasıl kaydedilir?`} />
+        <Text style={[styles.body, { color: theme.muted }]}>{CLOUD_STEPS}</Text>
       </Card>
 
       <Card>
@@ -245,6 +246,15 @@ export default function BackupScreen() {
   );
 }
 
+const IS_ANDROID = Platform.OS === 'android';
+const CLOUD_NAME = IS_ANDROID ? 'Google Drive' : 'iCloud Drive';
+const CLOUD_STEPS = IS_ANDROID
+  ? '1. Aşağıda parolanı girip "Şifreli yedek oluştur"a dokun.\n2. Açılan menüde Drive\'ı seç (veya "Cihaza kaydet" ile bir klasöre).\n3. Klasörü seçip Kaydet\'e dokun.\nTelefon değiştirdiğinde ya da uygulamayı yeniden kurduğunda "Yedekten geri yükle" ile aynı dosyayı Google Drive\'dan seçebilirsin.'
+  : '1. Aşağıda parolanı girip "Şifreli yedek oluştur"a dokun.\n2. Açılan menüde "Dosyalar\'a Kaydet"i seç.\n3. iCloud Drive içinde bir klasör seçip Kaydet\'e dokun.\nTelefon değiştirdiğinde ya da uygulamayı yeniden kurduğunda "Yedekten geri yükle" ile aynı dosyayı iCloud Drive\'dan seçebilirsin.';
+const SAVED_MESSAGE = IS_ANDROID
+  ? 'Paylaşım menüsü kapandı. Drive\'ı seçtiysen yedeğin Google Drive\'da; Drive uygulamasından kontrol edebilirsin.'
+  : 'Paylaşım menüsü kapandı. "Dosyalar\'a Kaydet" → iCloud Drive seçtiysen yedeğin iCloud\'da; Dosyalar uygulamasından kontrol edebilirsin.';
+
 function LastBackupBanner({ info }: { info: LastBackupInfo }) {
   const { theme } = useAppTheme();
   const color = info.stale ? theme.warning : theme.success;
@@ -253,7 +263,7 @@ function LastBackupBanner({ info }: { info: LastBackupInfo }) {
       <Ionicons accessible={false} name={info.stale ? 'alert-circle-outline' : 'checkmark-circle-outline'} size={18} color={color} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: theme.ink, fontFamily: fonts.semiBold }}>{info.label}</Text>
-        {info.stale ? <Text style={[styles.hint, { color: theme.muted }]}>{'Verilerin yalnızca bu telefonda. Ayda bir yedek alıp iCloud Drive\'a kaydetmeni öneririz.'}</Text> : null}
+        {info.stale ? <Text style={[styles.hint, { color: theme.muted }]}>{`Verilerin yalnızca bu telefonda. Ayda bir yedek alıp ${CLOUD_NAME}'a kaydetmeni öneririz.`}</Text> : null}
       </View>
     </View>
   );

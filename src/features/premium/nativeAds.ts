@@ -1,16 +1,18 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- native modules must load lazily; they do not exist in Expo Go */
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 import type { RewardedAdapter, RewardedHandle } from './rewardedAd.ts';
 
 const LOAD_TIMEOUT_MS = 15_000;
 
 function resolveAdUnitId(testRewardedId: string): string {
-  const extra = (Constants.expoConfig?.extra ?? {}) as { admobIosRewardedId?: string | null; buildProfile?: string | null };
+  const extra = (Constants.expoConfig?.extra ?? {}) as { admobIosRewardedId?: string | null; admobAndroidRewardedId?: string | null; buildProfile?: string | null };
   // Never serve real ads in dev/preview: tapping your own real ads can get the AdMob account suspended.
   if (__DEV__ || extra.buildProfile !== 'production') return testRewardedId;
-  if (!extra.admobIosRewardedId) throw new Error('Ödüllü reklam birimi kimliği tanımlı değil.');
-  return extra.admobIosRewardedId;
+  const id = Platform.OS === 'android' ? extra.admobAndroidRewardedId : extra.admobIosRewardedId;
+  if (!id) throw new Error('Ödüllü reklam birimi kimliği tanımlı değil.');
+  return id;
 }
 
 // Loaded lazily and only outside Expo Go; native modules do not exist there.
