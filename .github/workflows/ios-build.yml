@@ -25,12 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      # Xcode 26.3'ün Swift derleyicisi expo-modules-jsi'de "data race" hatası veriyor;
-      # Hata Xcode 26.2+ ile çıkıyor (expo/expo#52754); düzeltme gelene kadar 26.1 kullan.
+      # expo/expo#52754 için scripts/patch-native-modules.mjs yaması var; yamanın doğrulandığı 26.2 kullanılıyor.
       - name: Xcode seç
         run: |
           ls -d /Applications/Xcode_*.app
-          for v in 26.1.1 26.1 26.0.1 26.0; do
+          for v in 26.2 26.1.1 26.1; do
             if [ -d "/Applications/Xcode_$v.app" ]; then
               sudo xcode-select -s "/Applications/Xcode_$v.app/Contents/Developer"
               echo "Seçilen Xcode: $v"

@@ -48,7 +48,8 @@
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",
-    "test": "node --experimental-strip-types --test"
+    "test": "node --experimental-strip-types --test",
+    "postinstall": "node scripts/patch-native-modules.mjs"
   },
   "private": true
 }
