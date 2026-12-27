@@ -16,7 +16,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Cihazında saklanan bilgiler',
-    body: '• Maaş, maaş türü ve günü, zam geçmişi, BES tercihi, ek gelirler\n• Çalışma düzeni, vardiyalar, işe başlama tarihi\n• Mesai, geç kalma, izin kayıtları ve notlar\n• Yıllık izin bakiyesi ve uygulama tercihleri\n\nHesaplamalar tamamen cihazında yapılır. Apple cihaz yedeklemesini açtıysan bu veriler Apple\'ın koşullarına göre o yedeğe dahil olabilir.',
+    body: '• Maaş, maaş türü ve günü, zam geçmişi, BES tercihi, ek gelirler\n• Çalışma düzeni, vardiyalar, işe başlama tarihi\n• Mesai, geç kalma, izin kayıtları ve notlar\n• Yıllık izin bakiyesi ve uygulama tercihleri\n\nHesaplamalar tamamen cihazında yapılır. Apple veya Google cihaz yedeklemesini açtıysan bu veriler ilgili şirketin koşullarına göre o yedeğe dahil olabilir.',
   },
   {
     title: 'Şifreli yedek',
@@ -28,7 +28,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Satın alma (Pro)',
-    body: 'Ödeme Apple tarafından işlenir; kart bilgilerin bize ulaşmaz. Pro durumu cihazında Apple StoreKit ile doğrulanır.',
+    body: 'Ödeme Apple (App Store) veya Google (Google Play) tarafından işlenir; kart bilgilerin bize ulaşmaz. Pro durumu cihazında mağazanın satın alma sistemiyle doğrulanır.',
   },
   {
     title: 'Toplamadıklarımız',

@@ -17,7 +17,7 @@ import {
   deriveDays,
   resolvePlannedTemplates,
   enumerateDays,
-  daysUntilPayday,
+  nextPayment,
   type DerivedDay,
   type MonthlyStatement,
   type Settings,
@@ -32,6 +32,7 @@ import { ShiftBlock, type ShiftBlockKind } from '@/src/components/ui/ShiftBlock'
 import { ActionButton } from '@/src/components/ui/ActionButton';
 import { SkeletonCard } from '@/src/components/ui/Skeleton';
 import { MonthGrid } from '@/src/components/calendar/MonthGrid';
+import { weekdayOfLocalDate } from '@/src/utils/text';
 
 function todayLocal(): string {
   const now = new Date();
@@ -149,15 +150,19 @@ export default function HomeScreen() {
       if (tmplId) {
         const t = templates.find((x) => x.id === tmplId);
         if (t) {
-          const dow = new Date(d.replace(/-/g, '/')).getDay();
-          return `${WEEKDAY_NAMES[dow] ?? ''}: ${t.startLocalTime} – ${t.endLocalTime}`;
+          const dayName = i === 1 ? 'Yarın' : WEEKDAY_NAMES[weekdayOfLocalDate(d)] ?? '';
+          return `${dayName} ${t.startLocalTime} – ${t.endLocalTime}`;
         }
       }
     }
     return null;
   }, [plannedMap, templates, today]);
 
-  const daysUntilPay = settings ? daysUntilPayday(today, settings.payday) : null;
+  const payment = settings ? nextPayment(today, settings.payday) : null;
+  const payLabel = !payment ? undefined
+    : payment.days === 0 ? `${MONTH_NAMES[payment.periodMonth - 1]} maaşı bugün`
+    : payment.periodMonth === todayMonth ? `Maaşa ${payment.days} gün`
+    : `${MONTH_NAMES[payment.periodMonth - 1]} maaşı ${payment.days} gün sonra`;
 
   const nearestBridgeTip = useMemo(() => {
     if (!settings) return null;
@@ -198,8 +203,7 @@ export default function HomeScreen() {
 
   const leavePalette = shiftPalette.leave[mode];
 
-  const todayDt = new Date(today.replace(/-/g, '/'));
-  const todayName = WEEKDAY_NAMES[todayDt.getDay()] ?? '';
+  const todayName = WEEKDAY_NAMES[weekdayOfLocalDate(today)] ?? '';
   const monthName = MONTH_NAMES[todayMonth - 1] ?? '';
 
   if (loading) {
@@ -231,7 +235,7 @@ export default function HomeScreen() {
           amount={periodStatement ? `≈ ${formatTryMinor(periodStatement.netMinor)}` : '—'}
           hidden={amountsHidden}
           onToggleHidden={toggleAmountsHidden}
-          daysLabel={daysUntilPay !== null ? `${daysUntilPay} gün kaldı` : undefined}
+          daysLabel={payLabel}
           onPress={() => router.push('/(tabs)/earnings' as never)}
         >
           {periodStatement ? (
@@ -267,8 +271,8 @@ export default function HomeScreen() {
           </View>
         ) : (
           <ShiftBlock
-            kind={todayTemplate ? templateToKind(todayTemplate) : 'day'}
-            shiftName={todayTemplate?.name ?? 'Bugün'}
+            kind={todayTemplate ? templateToKind(todayTemplate) : 'off'}
+            shiftName={todayTemplate?.name ?? 'Boş gün'}
             timeRange={todayTemplate ? `${todayTemplate.startLocalTime} – ${todayTemplate.endLocalTime}` : undefined}
             breakLabel={todayTemplate?.breakMinutes ? `${todayTemplate.breakMinutes} dk mola` : undefined}
             onChangePress={() => router.push('/shift-change' as never)}

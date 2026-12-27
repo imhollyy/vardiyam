@@ -3,6 +3,7 @@ import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-nat
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
 import { AmountText } from './AmountText';
 import { fonts, layout, shiftPalette } from '@/src/theme/tokens';
+import { trUpper } from '@/src/utils/text';
 
 type InkCardProps = {
   eyebrow: string;
@@ -24,7 +25,7 @@ export function InkCard({ eyebrow, amount, daysLabel, children, onPress, style, 
     <View style={[{ backgroundColor: theme.inkCard, borderRadius: layout.radius.block, padding: 20, gap: 10 }, style]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.onInk, opacity: 0.7, letterSpacing: 0.5 }}>
-          {eyebrow.toUpperCase()}
+          {trUpper(eyebrow)}
         </Text>
         {daysLabel ? (
           <View style={{ backgroundColor: dayPalette.background, borderRadius: layout.radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>

@@ -56,6 +56,7 @@ import {
 import { planTemplateChanges, resolveTemplateIds } from '@/src/features/schedule/planTemplateChanges';
 import { buildCycleEntries, needsCurrentShiftStep } from '@/src/features/setup/buildSetupPayload';
 import { BottomSheet } from '@/src/components/ui/BottomSheet';
+import { trUpper } from '@/src/utils/text';
 
 type Theme = ReturnType<typeof useAppTheme>['theme'];
 
@@ -80,8 +81,8 @@ function Field({
 // iOS-style grouped section label
 function GroupLabel({ title, theme }: { title: string; theme: Theme }) {
   return (
-    <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-      {title}
+    <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4, letterSpacing: 0.5 }}>
+      {trUpper(title)}
     </Text>
   );
 }
@@ -782,6 +783,7 @@ export default function SettingsScreen() {
           ))}
         </View>
         <Field label="Maaş günü (1–31, boş = ayın sonu)" value={paydayRaw} onChangeText={setPaydayRaw} theme={theme} placeholder="Boş = ayın sonu" keyboardType="numbers-and-punctuation" maxLength={2} />
+        <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, lineHeight: 18, marginTop: -4, marginBottom: 10 }}>{'Maaş ayın 1–15\'i arasında yatıyorsa önceki ayın, 16\'sı ve sonrasında yatıyorsa o ayın maaşı sayılır. Hesaplar her zaman ayın 1\'inden son gününe yapılır.'}</Text>
         <Text style={{ fontFamily: fonts.bold, color: theme.muted, fontSize: layout.type.caption, marginBottom: 6, marginTop: 4 }}>BES kesintisi</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <ChoiceChip label="Yok" selected={!besEnabledEdit} onPress={() => setBesEnabledEdit(false)} />

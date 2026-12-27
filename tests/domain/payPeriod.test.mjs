@@ -1,111 +1,50 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { getPayPeriodForDate, getPayPeriod, daysUntilPayday } from '../../src/domain/payroll/index.ts';
+import { getPayPeriodForDate, getPayPeriod, daysUntilPayday, nextPayment, paymentDateForPeriod } from '../../src/domain/payroll/index.ts';
 
-// ---------------------------------------------------------------------------
-// getPayPeriod (temel)
-// ---------------------------------------------------------------------------
-
-test('getPayPeriod: payday=15, Kasım 2026 → 16.10–15.11', () => {
-  const { start, end } = getPayPeriod(2026, 11, '15');
-  assert.equal(start, '2026-10-16');
-  assert.equal(end, '2026-11-15');
-});
-
-test('getPayPeriod: payday=1, Ocak 2026 → 02.12.2025–01.01.2026', () => {
-  const { start, end } = getPayPeriod(2026, 1, '1');
-  assert.equal(start, '2025-12-02');
-  assert.equal(end, '2026-01-01');
-});
-
-test('getPayPeriod: payday=LAST, Şubat 2026 → 01.02–28.02', () => {
-  const { start, end } = getPayPeriod(2026, 2, 'LAST');
-  assert.equal(start, '2026-02-01');
-  assert.equal(end, '2026-02-28');
-});
-
-// ---------------------------------------------------------------------------
-// getPayPeriodForDate
-// ---------------------------------------------------------------------------
-
-test('payday=15, bugün=23.11.2026 → dönem 16.11–15.12', () => {
-  const { start, end } = getPayPeriodForDate('2026-11-23', '15');
-  assert.equal(start, '2026-11-16');
-  assert.equal(end, '2026-12-15');
-});
-
-test('payday=15, bugün=15.11.2026 (maaş günü) → dönem 16.10–15.11', () => {
-  const { start, end } = getPayPeriodForDate('2026-11-15', '15');
-  assert.equal(start, '2026-10-16');
-  assert.equal(end, '2026-11-15');
-});
-
-test('payday=15, bugün=16.11.2026 (bir sonraki dönem ilk günü) → dönem 16.11–15.12', () => {
-  const { start, end } = getPayPeriodForDate('2026-11-16', '15');
-  assert.equal(start, '2026-11-16');
-  assert.equal(end, '2026-12-15');
-});
-
-test('payday=1, bugün=01.01.2026 (maaş günü) → dönem 02.12.2025–01.01.2026', () => {
-  const { start, end } = getPayPeriodForDate('2026-01-01', '1');
-  assert.equal(start, '2025-12-02');
-  assert.equal(end, '2026-01-01');
-});
-
-test('payday=1, bugün=02.01.2026 (yeni dönem ilk günü) → dönem 02.01–01.02', () => {
-  const { start, end } = getPayPeriodForDate('2026-01-02', '1');
-  assert.equal(start, '2026-01-02');
-  assert.equal(end, '2026-02-01');
-});
-
-test('getPayPeriodForDate her zaman localDate içeren bir dönem döndürür', () => {
-  const testDates = [
-    '2026-01-01', '2026-01-15', '2026-02-28', '2026-03-01',
-    '2026-06-15', '2026-11-16', '2026-11-30', '2026-12-31',
-  ];
-  for (const date of testDates) {
-    const { start, end } = getPayPeriodForDate(date, '15');
-    assert.ok(date >= start && date <= end, `${date} dönem [${start}, ${end}] içinde olmalı`);
+test('dönem her zaman takvim ayı: maaş günü dönemi değiştirmez', () => {
+  for (const payday of ['1', '5', '15', '16', '28', 'LAST']) {
+    assert.deepEqual(getPayPeriod(2026, 12, payday), { start: '2026-12-01', end: '2026-12-31' });
   }
+  assert.deepEqual(getPayPeriod(2026, 2, '5'), { start: '2026-02-01', end: '2026-02-28' });
+  assert.deepEqual(getPayPeriod(2028, 2, 'LAST'), { start: '2028-02-01', end: '2028-02-29' });
 });
 
-test('label: aynı ay ise "Kas 2026" formatında', () => {
-  // payday=LAST: dönem 01.11–30.11 → aynı ay → "Kas 2026"
-  const { label: sameMonthLabel } = getPayPeriodForDate('2026-11-15', 'LAST');
-  assert.ok(sameMonthLabel.includes('Kas'), `label "${sameMonthLabel}" "Kas" içermeli`);
-  assert.ok(sameMonthLabel.includes('2026'), `label "${sameMonthLabel}" "2026" içermeli`);
+test('getPayPeriodForDate: içinde bulunulan ay, etiket "Aralık 2026"', () => {
+  const p = getPayPeriodForDate('2026-12-27', '5');
+  assert.deepEqual(p, { start: '2026-12-01', end: '2026-12-31', label: 'Aralık 2026' });
+  assert.equal(getPayPeriodForDate('2026-01-01', '15').start, '2026-01-01');
 });
 
-test('payday=LAST, Şubat → dönem sonu 28 Şubat (artık yıl değil)', () => {
-  const { end } = getPayPeriodForDate('2026-02-15', 'LAST');
-  assert.equal(end, '2026-02-28');
+test('ödeme tarihi: ilk 15 gün → önceki ayın maaşı, sonrası → o ayın maaşı', () => {
+  assert.equal(paymentDateForPeriod(2026, 12, '5'), '2027-01-05');
+  assert.equal(paymentDateForPeriod(2026, 11, '15'), '2026-12-15');
+  assert.equal(paymentDateForPeriod(2026, 11, '16'), '2026-11-16');
+  assert.equal(paymentDateForPeriod(2026, 11, '28'), '2026-11-28');
+  assert.equal(paymentDateForPeriod(2026, 2, 'LAST'), '2026-02-28');
+  assert.equal(paymentDateForPeriod(2026, 2, '31'), '2026-02-28');
+  assert.equal(paymentDateForPeriod(2026, 12, '1'), '2027-01-01');
 });
 
-// ---------------------------------------------------------------------------
-// daysUntilPayday
-// ---------------------------------------------------------------------------
-
-test('daysUntilPayday: LAST + 2026-11-24 → 6', () => {
-  assert.equal(daysUntilPayday('2026-11-24', 'LAST'), 6);
+test('nextPayment: maaş günü 5, 27 Aralık → 5 Ocak, Aralık maaşı', () => {
+  assert.deepEqual(nextPayment('2026-12-27', '5'), { date: '2027-01-05', days: 9, periodYear: 2026, periodMonth: 12 });
 });
 
-test('daysUntilPayday: LAST + 2026-11-30 → 0 (maaş günü)', () => {
-  assert.equal(daysUntilPayday('2026-11-30', 'LAST'), 0);
+test('nextPayment: maaş günü 5, 3 Aralık → 5 Aralık, Kasım maaşı', () => {
+  assert.deepEqual(nextPayment('2026-12-03', '5'), { date: '2026-12-05', days: 2, periodYear: 2026, periodMonth: 11 });
 });
 
-test('daysUntilPayday: LAST + 2026-02-10 → 18 (şubat sonu)', () => {
-  assert.equal(daysUntilPayday('2026-02-10', 'LAST'), 18);
+test('nextPayment: maaş günü bugün → 0 gün', () => {
+  assert.equal(daysUntilPayday('2026-12-05', '5'), 0);
+  assert.equal(nextPayment('2026-12-05', '5').periodMonth, 11);
 });
 
-test('daysUntilPayday: payday=15 + 2026-11-24 → 21', () => {
-  assert.equal(daysUntilPayday('2026-11-24', '15'), 21);
+test('nextPayment: ay sonu ödemesi o ayın maaşı', () => {
+  assert.deepEqual(nextPayment('2026-11-10', 'LAST'), { date: '2026-11-30', days: 20, periodYear: 2026, periodMonth: 11 });
+  assert.deepEqual(nextPayment('2026-11-25', '20'), { date: '2026-12-20', days: 25, periodYear: 2026, periodMonth: 12 });
 });
 
-test('daysUntilPayday: payday=31 + 2026-02-10 → 18 (31 şubatta 28\'e kısıtlanır)', () => {
-  assert.equal(daysUntilPayday('2026-02-10', '31'), 18);
-});
-
-test('daysUntilPayday: payday=15 + 2026-11-15 → 0 (maaş günü)', () => {
-  assert.equal(daysUntilPayday('2026-11-15', '15'), 0);
+test('nextPayment: yıl dönümü', () => {
+  assert.deepEqual(nextPayment('2026-12-31', '1'), { date: '2027-01-01', days: 1, periodYear: 2026, periodMonth: 12 });
 });

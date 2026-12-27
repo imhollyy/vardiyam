@@ -20,7 +20,7 @@ const SECTIONS: { title: string; body: string }[] = [
   },
   {
     title: 'Pro satın alma',
-    body: 'Ödeme Apple tarafından yürütülür; Pro durumu cihazında doğrulanır. Hukuki sebep: sözleşmenin ifası (m.5/2-c).',
+    body: 'Ödeme Apple veya Google tarafından yürütülür; Pro durumu cihazında doğrulanır. Hukuki sebep: sözleşmenin ifası (m.5/2-c).',
   },
   {
     title: 'Ödüllü reklam (ücretsiz sürüm)',

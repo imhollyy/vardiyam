@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
@@ -144,7 +144,7 @@ function NativePremiumProvider({ children }: PropsWithChildren) {
     const result = await reconcile();
     if (result === null) Alert.alert('Geri yükleme', 'Geri yükleme şu an yapılamadı. Bağlantını kontrol edip tekrar dene.');
     else if (result) Alert.alert('Geri yükleme', 'Satın alımın geri yüklendi');
-    else Alert.alert('Geri yükleme', 'Bu Apple hesabında Pro satın alımı bulunamadı');
+    else Alert.alert('Geri yükleme', Platform.OS === 'android' ? 'Bu Google hesabında Pro satın alımı bulunamadı' : 'Bu Apple hesabında Pro satın alımı bulunamadı');
   }, [reconcile]);
 
   const watchRewardedAd = useCallback(async () => {

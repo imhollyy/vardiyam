@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
-import { type MonthlyStatement, getPayPeriodForDate } from '@/src/domain/payroll/index';
+import { type MonthlyStatement, getPayPeriodForDate, paymentDateForPeriod } from '@/src/domain/payroll/index';
 import { formatTryMinor } from '@/src/domain/money';
 import { loadPeriodStatement, type PeriodInfo } from '@/src/features/payroll/loadPeriodStatement';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
@@ -36,6 +36,7 @@ export default function EarningsScreen() {
   const [period, setPeriod] = useState<PeriodInfo | null>(null);
   const [statement, setStatement] = useState<MonthlyStatement | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [payday, setPayday] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -45,7 +46,7 @@ export default function EarningsScreen() {
         const t = todayLocal();
         const currentPeriod = getPayPeriodForDate(t, settings.payday);
         const stmt = await loadPeriodStatement(database, currentPeriod);
-        if (active) { setPeriod(currentPeriod); setStatement(stmt); }
+        if (active) { setPeriod(currentPeriod); setStatement(stmt); setPayday(settings.payday); }
       })();
       return () => { active = false; };
     }, [database]),
@@ -70,7 +71,7 @@ export default function EarningsScreen() {
   }, [database, period]);
 
   const taxRows = statement ? [
-    { label: 'Brüt', value: formatTryMinor(statement.grossMinor) },
+    { label: statement.salaryType === 'NET' ? 'Toplam (net)' : 'Brüt', value: formatTryMinor(statement.grossMinor) },
     { label: 'SGK işçi payı', value: `−${formatTryMinor(statement.sgkWorkerMinor)}` },
     { label: 'İşsizlik sigortası', value: `−${formatTryMinor(statement.unemploymentWorkerMinor)}` },
     { label: 'Gelir vergisi', value: `−${formatTryMinor(statement.incomeTaxMinor)}` },
@@ -111,7 +112,7 @@ export default function EarningsScreen() {
         </Pressable>
       </View>
 
-      <PageHeading eyebrow="KAZANÇ" title={period.label} subtitle="Aylık tahmini kazanç dökümü" />
+      <PageHeading eyebrow="KAZANÇ" title={period.label} subtitle={paymentSubtitle(period.end, payday)} />
 
       <InkCard
         eyebrow="Tahmini Net"
@@ -119,7 +120,7 @@ export default function EarningsScreen() {
         daysLabel={`${statement.workedDays} / ${statement.totalDays} gün`}
       >
         <InkCardRow>
-          <InkCardStat label="Brüt" value={formatTryMinor(statement.grossMinor)} />
+          <InkCardStat label={statement.salaryType === 'NET' ? 'Toplam' : 'Brüt'} value={formatTryMinor(statement.grossMinor)} />
           <InkCardStat label="Fazla mesai" value={formatTryMinor(statement.overtimeMinor)} />
         </InkCardRow>
       </InkCard>
@@ -149,10 +150,18 @@ export default function EarningsScreen() {
             </Text>
           )}
         </View>
+        {statement.restDayWorkMinor > 0 ? (
+          <View>
+            <ListRow icon="sunny-outline" label="Pazar çalışması" value={formatTryMinor(statement.restDayWorkMinor)} />
+            <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingLeft: 44, paddingBottom: 6 }}>
+              {`${overtimeHoursStr(statement.restDayWorkMinutes)} hafta tatili çalışması`}
+            </Text>
+          </View>
+        ) : null}
         <ListRow icon="flag-outline" label="Tatil primi" value={formatTryMinor(statement.holidayBonusMinor)} />
         <ListRow icon="cash-outline" label="Ek gelirler" value={formatTryMinor(statement.extraIncomeMinor)} />
         <View>
-          <ListRow icon="remove-circle-outline" label="Kesintiler" value={`−${formatTryMinor(statement.deductionMinor)}`} />
+          <ListRow icon="remove-circle-outline" label="Kesintiler" value={statement.deductionMinor > 0 ? `−${formatTryMinor(statement.deductionMinor)}` : formatTryMinor(0)} />
           {statement.hourlyLeaveDeductionMinor > 0 && (
             <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingLeft: 44, paddingBottom: 6 }}>
               {`Saatlik izin kesintisi · −${formatTryMinor(statement.hourlyLeaveDeductionMinor)}`}
@@ -193,4 +202,13 @@ export default function EarningsScreen() {
       </View>
     </Screen>
   );
+}
+
+const MONTHS_LONG = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+function paymentSubtitle(periodEnd: string, payday: string | null): string {
+  if (!payday) return 'Aylık tahmini kazanç dökümü';
+  const [y, m] = periodEnd.split('-').map(Number) as [number, number];
+  const [py, pm, pd] = paymentDateForPeriod(y, m, payday).split('-').map(Number) as [number, number, number];
+  return `Tahmini kazanç · ödeme ${pd} ${MONTHS_LONG[pm - 1]}${py !== y ? ` ${py}` : ''}`;
 }
