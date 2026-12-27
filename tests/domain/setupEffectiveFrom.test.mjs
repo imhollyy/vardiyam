@@ -104,10 +104,10 @@ test('effectiveFrom = Monday of period start\'s week (payday=LAST, 2026-11-23)',
   assert.equal(effectiveFrom, '2026-10-26');
 });
 
-test('effectiveFrom = anchor when period starts on a Monday (payday=15, 2026-11-23)', () => {
-  const { start } = getPayPeriodForDate('2026-11-23', '15');
-  assert.equal(start, '2026-11-16', '2026-11-16 is Monday');
-  assert.equal(mondayOfDate(start), '2026-11-16');
+test('effectiveFrom = period start when month starts on a Monday (2027-02)', () => {
+  const { start } = getPayPeriodForDate('2027-02-10', '15');
+  assert.equal(start, '2027-02-01', '2027-02-01 is Monday');
+  assert.equal(mondayOfDate(start), '2027-02-01');
 });
 
 // ---------------------------------------------------------------------------

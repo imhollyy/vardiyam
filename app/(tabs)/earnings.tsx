@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useAppDatabase } from '@/src/data/AppDatabaseProvider';
 import { getSettings } from '@/src/data/settingsRepository';
-import { type MonthlyStatement, getPayPeriodForDate } from '@/src/domain/payroll/index';
+import { type MonthlyStatement, getPayPeriodForDate, paymentDateForPeriod } from '@/src/domain/payroll/index';
 import { formatTryMinor } from '@/src/domain/money';
 import { loadPeriodStatement, type PeriodInfo } from '@/src/features/payroll/loadPeriodStatement';
 import { useAppTheme } from '@/src/theme/AppThemeProvider';
@@ -36,6 +36,7 @@ export default function EarningsScreen() {
   const [period, setPeriod] = useState<PeriodInfo | null>(null);
   const [statement, setStatement] = useState<MonthlyStatement | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [payday, setPayday] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -45,7 +46,7 @@ export default function EarningsScreen() {
         const t = todayLocal();
         const currentPeriod = getPayPeriodForDate(t, settings.payday);
         const stmt = await loadPeriodStatement(database, currentPeriod);
-        if (active) { setPeriod(currentPeriod); setStatement(stmt); }
+        if (active) { setPeriod(currentPeriod); setStatement(stmt); setPayday(settings.payday); }
       })();
       return () => { active = false; };
     }, [database]),
@@ -111,7 +112,7 @@ export default function EarningsScreen() {
         </Pressable>
       </View>
 
-      <PageHeading eyebrow="KAZANÇ" title={period.label} subtitle="Aylık tahmini kazanç dökümü" />
+      <PageHeading eyebrow="KAZANÇ" title={period.label} subtitle={paymentSubtitle(period.end, payday)} />
 
       <InkCard
         eyebrow="Tahmini Net"
@@ -201,4 +202,13 @@ export default function EarningsScreen() {
       </View>
     </Screen>
   );
+}
+
+const MONTHS_LONG = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+function paymentSubtitle(periodEnd: string, payday: string | null): string {
+  if (!payday) return 'Aylık tahmini kazanç dökümü';
+  const [y, m] = periodEnd.split('-').map(Number) as [number, number];
+  const [py, pm, pd] = paymentDateForPeriod(y, m, payday).split('-').map(Number) as [number, number, number];
+  return `Tahmini kazanç · ödeme ${pd} ${MONTHS_LONG[pm - 1]}${py !== y ? ` ${py}` : ''}`;
 }

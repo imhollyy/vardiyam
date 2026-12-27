@@ -64,81 +64,64 @@ function yearsBetween(startDate: string, endDate: string): number {
   return Math.max(0, years);
 }
 
-export function getPayPeriod(year: number, month: number, payday: string): { start: string; end: string } {
-  const pd = payday === 'LAST' ? daysInMonth(year, month) : Math.min(Number(payday), daysInMonth(year, month));
-  const pad = (n: number) => String(n).padStart(2, '0');
-
-  const endDate = `${year}-${pad(month)}-${pad(pd)}`;
-
-  let prevMonth = month - 1;
-  let prevYear = year;
-  if (prevMonth < 1) { prevMonth = 12; prevYear--; }
-  const prevPd = payday === 'LAST'
-    ? daysInMonth(prevYear, prevMonth)
-    : Math.min(Number(payday), daysInMonth(prevYear, prevMonth));
-  const startDay = prevPd + 1;
-  let startMonth = prevMonth;
-  let startYear = prevYear;
-  if (startDay > daysInMonth(prevYear, prevMonth)) {
-    startMonth = prevMonth + 1;
-    if (startMonth > 12) { startMonth = 1; startYear++; }
-  }
-  const actualStartDay = startDay > daysInMonth(prevYear, prevMonth) ? 1 : startDay;
-  const startDate = `${startYear}-${pad(startMonth)}-${pad(actualStartDay)}`;
-
-  return { start: startDate, end: endDate };
-}
-
-const SHORT_MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-
 /**
- * Returns the pay period that contains the given localDate.
- * The period is labelled by the month in which it ends (the month the salary lands).
+ * Bordro dönemi her zaman takvim ayıdır (1 – ay sonu). Maaş günü dönemi değiştirmez,
+ * yalnızca o ayın maaşının ne zaman ödendiğini belirler (bkz. paymentDateForPeriod).
  */
-export function getPayPeriodForDate(localDate: string, payday: string): { start: string; end: string; label: string } {
-  const [dy, dm, dd] = localDate.split('-').map(Number) as [number, number, number];
-
-  // Try the period ending in the same month as localDate
-  let { start, end } = getPayPeriod(dy, dm, payday);
-  if (localDate >= start && localDate <= end) {
-    const [ey, em] = end.split('-').map(Number) as [number, number];
-    const [sy, sm, sd2] = start.split('-').map(Number) as [number, number, number];
-    const label = buildLabel(sy, sm, sd2, ey, em, end);
-    return { start, end, label };
-  }
-
-  // localDate is after end of that period → try next month
-  let nextMonth = dm + 1;
-  let nextYear = dy;
-  if (nextMonth > 12) { nextMonth = 1; nextYear++; }
-  ({ start, end } = getPayPeriod(nextYear, nextMonth, payday));
-  if (localDate >= start && localDate <= end) {
-    const [ey, em] = end.split('-').map(Number) as [number, number];
-    const [sy, sm, sd2] = start.split('-').map(Number) as [number, number, number];
-    const label = buildLabel(sy, sm, sd2, ey, em, end);
-    return { start, end, label };
-  }
-
-  // Fallback: same-month period
-  ({ start, end } = getPayPeriod(dy, dm, payday));
-  const [ey, em] = end.split('-').map(Number) as [number, number];
-  const [sy, sm, sd2] = start.split('-').map(Number) as [number, number, number];
-  void dd;
-  return { start, end, label: buildLabel(sy, sm, sd2, ey, em, end) };
+export function getPayPeriod(year: number, month: number, _payday?: string): { start: string; end: string } {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { start: `${year}-${pad(month)}-01`, end: `${year}-${pad(month)}-${pad(daysInMonth(year, month))}` };
 }
 
-/** Days remaining until the end of the current pay period (0 when today is payday). */
-export function daysUntilPayday(today: string, payday: string): number {
-  const { end } = getPayPeriodForDate(today, payday);
-  const [ey, em, ed] = end.split('-').map(Number) as [number, number, number];
+const MONTH_LABELS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/** localDate'in içinde bulunduğu bordro dönemi (takvim ayı). */
+export function getPayPeriodForDate(localDate: string, payday?: string): { start: string; end: string; label: string } {
+  const [y, m] = localDate.split('-').map(Number) as [number, number];
+  const { start, end } = getPayPeriod(y, m, payday);
+  return { start, end, label: `${MONTH_LABELS[m - 1]} ${y}` };
+}
+
+/** Maaş ayın ilk 15 günü içinde ödeniyorsa önceki ayın maaşıdır; sonrasında ödeniyorsa o ayın. */
+export const PAYDAY_PREVIOUS_MONTH_LIMIT = 15;
+
+/** Bir dönemin (yıl, ay) maaşının ödeme tarihi. payday 1–31 veya 'LAST'. */
+export function paymentDateForPeriod(year: number, month: number, payday: string): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (payday === 'LAST') return `${year}-${pad(month)}-${pad(daysInMonth(year, month))}`;
+  const day = Math.max(1, Math.min(31, Number(payday) || 1));
+  let py = year;
+  let pm = month;
+  if (day <= PAYDAY_PREVIOUS_MONTH_LIMIT) {
+    pm += 1;
+    if (pm > 12) { pm = 1; py += 1; }
+  }
+  return `${py}-${pad(pm)}-${pad(Math.min(day, daysInMonth(py, pm)))}`;
+}
+
+export type NextPayment = { date: string; days: number; periodYear: number; periodMonth: number };
+
+/** Bugünden itibaren ilk maaş ödemesi ve hangi ayın maaşı olduğu (bugün maaş günüyse days=0). */
+export function nextPayment(today: string, payday: string): NextPayment {
   const [ty, tm, td] = today.split('-').map(Number) as [number, number, number];
-  return Math.round((new Date(ey, em - 1, ed).getTime() - new Date(ty, tm - 1, td).getTime()) / 86400000);
+  const todayMs = Date.UTC(ty, tm - 1, td);
+  for (let offset = -1; offset <= 1; offset++) {
+    let y = ty;
+    let m = tm + offset;
+    if (m < 1) { m = 12; y -= 1; }
+    if (m > 12) { m = 1; y += 1; }
+    const date = paymentDateForPeriod(y, m, payday);
+    const [py, pm, pd] = date.split('-').map(Number) as [number, number, number];
+    const days = Math.round((Date.UTC(py, pm - 1, pd) - todayMs) / 86400000);
+    if (days >= 0) return { date, days, periodYear: y, periodMonth: m };
+  }
+  // Ulaşılmaz: offset=+1 her zaman bugünden sonradır.
+  return { date: today, days: 0, periodYear: ty, periodMonth: tm };
 }
 
-function buildLabel(sy: number, sm: number, sd: number, ey: number, em: number, end: string): string {
-  const endDay = Number(end.split('-')[2]);
-  if (sy === ey && sm === em) return `${SHORT_MONTHS[sm - 1]} ${sy}`;
-  return `${sd} ${SHORT_MONTHS[sm - 1]} – ${endDay} ${SHORT_MONTHS[em - 1]}`;
+/** Bir sonraki maaş ödemesine kalan gün (0: bugün maaş günü). */
+export function daysUntilPayday(today: string, payday: string): number {
+  return nextPayment(today, payday).days;
 }
 
 function mondayOfWeek(localDate: string): string {

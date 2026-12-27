@@ -17,7 +17,7 @@ import {
   deriveDays,
   resolvePlannedTemplates,
   enumerateDays,
-  daysUntilPayday,
+  nextPayment,
   type DerivedDay,
   type MonthlyStatement,
   type Settings,
@@ -158,7 +158,11 @@ export default function HomeScreen() {
     return null;
   }, [plannedMap, templates, today]);
 
-  const daysUntilPay = settings ? daysUntilPayday(today, settings.payday) : null;
+  const payment = settings ? nextPayment(today, settings.payday) : null;
+  const payLabel = !payment ? undefined
+    : payment.days === 0 ? `${MONTH_NAMES[payment.periodMonth - 1]} maaşı bugün`
+    : payment.periodMonth === todayMonth ? `Maaşa ${payment.days} gün`
+    : `${MONTH_NAMES[payment.periodMonth - 1]} maaşı ${payment.days} gün sonra`;
 
   const nearestBridgeTip = useMemo(() => {
     if (!settings) return null;
@@ -231,7 +235,7 @@ export default function HomeScreen() {
           amount={periodStatement ? `≈ ${formatTryMinor(periodStatement.netMinor)}` : '—'}
           hidden={amountsHidden}
           onToggleHidden={toggleAmountsHidden}
-          daysLabel={daysUntilPay !== null ? `${daysUntilPay} gün kaldı` : undefined}
+          daysLabel={payLabel}
           onPress={() => router.push('/(tabs)/earnings' as never)}
         >
           {periodStatement ? (

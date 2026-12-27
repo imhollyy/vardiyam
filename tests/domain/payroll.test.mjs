@@ -86,14 +86,14 @@ function makeIncome(frequency, firstPaymentDate, overrides = {}) {
 
 test('getPayPeriod: payday 1, January 2025', () => {
   const { start, end } = getPayPeriod(2025, 1, '1');
-  assert.equal(end, '2025-01-01');
-  assert.equal(start, '2024-12-02');
+  assert.equal(end, '2025-01-31');
+  assert.equal(start, '2025-01-01');
 });
 
 test('getPayPeriod: payday 15, March 2025', () => {
   const { start, end } = getPayPeriod(2025, 3, '15');
-  assert.equal(start, '2025-02-16');
-  assert.equal(end, '2025-03-15');
+  assert.equal(start, '2025-03-01');
+  assert.equal(end, '2025-03-31');
 });
 
 test('getPayPeriod: payday LAST, February 2025', () => {
