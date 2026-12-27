@@ -137,8 +137,8 @@ export default function ShiftChangeScreen() {
 
         {/* When toggle */}
         <View style={{ gap: 8 }}>
-          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-            Ne zaman?
+          <Text style={{ fontFamily: fonts.semiBold, fontSize: layout.type.caption, color: theme.muted, letterSpacing: 0.5 }}>
+            NE ZAMAN?
           </Text>
           <View style={[styles.whenRow, { backgroundColor: theme.surfaceMuted, borderRadius: layout.radius.control }]}>
             <Pressable

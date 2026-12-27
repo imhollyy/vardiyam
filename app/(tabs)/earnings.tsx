@@ -70,7 +70,7 @@ export default function EarningsScreen() {
   }, [database, period]);
 
   const taxRows = statement ? [
-    { label: 'Brüt', value: formatTryMinor(statement.grossMinor) },
+    { label: statement.salaryType === 'NET' ? 'Toplam (net)' : 'Brüt', value: formatTryMinor(statement.grossMinor) },
     { label: 'SGK işçi payı', value: `−${formatTryMinor(statement.sgkWorkerMinor)}` },
     { label: 'İşsizlik sigortası', value: `−${formatTryMinor(statement.unemploymentWorkerMinor)}` },
     { label: 'Gelir vergisi', value: `−${formatTryMinor(statement.incomeTaxMinor)}` },
@@ -119,7 +119,7 @@ export default function EarningsScreen() {
         daysLabel={`${statement.workedDays} / ${statement.totalDays} gün`}
       >
         <InkCardRow>
-          <InkCardStat label="Brüt" value={formatTryMinor(statement.grossMinor)} />
+          <InkCardStat label={statement.salaryType === 'NET' ? 'Toplam' : 'Brüt'} value={formatTryMinor(statement.grossMinor)} />
           <InkCardStat label="Fazla mesai" value={formatTryMinor(statement.overtimeMinor)} />
         </InkCardRow>
       </InkCard>
@@ -149,10 +149,18 @@ export default function EarningsScreen() {
             </Text>
           )}
         </View>
+        {statement.restDayWorkMinor > 0 ? (
+          <View>
+            <ListRow icon="sunny-outline" label="Pazar çalışması" value={formatTryMinor(statement.restDayWorkMinor)} />
+            <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingLeft: 44, paddingBottom: 6 }}>
+              {`${overtimeHoursStr(statement.restDayWorkMinutes)} hafta tatili çalışması`}
+            </Text>
+          </View>
+        ) : null}
         <ListRow icon="flag-outline" label="Tatil primi" value={formatTryMinor(statement.holidayBonusMinor)} />
         <ListRow icon="cash-outline" label="Ek gelirler" value={formatTryMinor(statement.extraIncomeMinor)} />
         <View>
-          <ListRow icon="remove-circle-outline" label="Kesintiler" value={`−${formatTryMinor(statement.deductionMinor)}`} />
+          <ListRow icon="remove-circle-outline" label="Kesintiler" value={statement.deductionMinor > 0 ? `−${formatTryMinor(statement.deductionMinor)}` : formatTryMinor(0)} />
           {statement.hourlyLeaveDeductionMinor > 0 && (
             <Text style={{ fontFamily: fonts.regular, color: theme.muted, fontSize: layout.type.caption, paddingLeft: 44, paddingBottom: 6 }}>
               {`Saatlik izin kesintisi · −${formatTryMinor(statement.hourlyLeaveDeductionMinor)}`}
