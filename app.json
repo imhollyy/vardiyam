@@ -2,14 +2,14 @@
   "expo": {
     "name": "Mesai Pusulasi",
     "slug": "mesai-pusulasi",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "mesai-pusulasi",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#F6F2EA",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "backgroundColor": "#F6F2EA",
       "bundleIdentifier": "com.imhollyy.mesaipusulasi",
       "infoPlist": {
