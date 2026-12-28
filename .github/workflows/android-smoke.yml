@@ -1,0 +1,60 @@
+name: Android emülatör testi
+
+# Uygulamayı release modunda derleyip Android emülatöründe açar; çökme/hata günlüğünü ve ekran görüntüsünü toplar.
+on:
+  push:
+    branches: [ci/android-smoke]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Yerel Android projesi
+        run: npx expo prebuild --platform android --no-install --clean
+      - name: Release APK derle
+        working-directory: android
+        run: tail -5 app/proguard-rules.pro && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: KVM aç
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emülatörde aç
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            adb logcat -c
+            adb shell monkey -p com.imhollyy.mesaipusulasi -c android.intent.category.LAUNCHER 1
+            sleep 40
+            adb exec-out screencap -p > ekran.png
+            adb logcat -d > logcat.txt
+            grep -E "ReactNativeJS|AndroidRuntime|FATAL|RootErrorBoundary|proguard" logcat.txt | head -200 || true
+            if grep -q "FATAL EXCEPTION" logcat.txt; then echo "ÇÖKME VAR"; exit 1; else echo "Çökme yok"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: |
+            ekran.png
+            logcat.txt
+          retention-days: 7

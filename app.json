@@ -52,7 +52,8 @@
         }
       ],
       "expo-status-bar",
-      "expo-iap"
+      "expo-iap",
+      "./plugins/withAndroidKeepRules"
     ],
     "experiments": {
       "typedRoutes": true
